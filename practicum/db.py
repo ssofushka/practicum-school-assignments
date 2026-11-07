@@ -47,13 +47,27 @@ def initialize_database(database_path: Path) -> None:
         db.executescript(SCHEMA)
 
 
-def list_assignments(database_path: Path) -> list[dict]:
+def list_assignments(database_path: Path, query: str = "", subject: str = "") -> list[dict]:
     with connection(database_path) as db:
         rows = db.execute(
             "SELECT id, title, subject, description, created_at "
             "FROM assignments ORDER BY id DESC"
         ).fetchall()
-        return [dict(row) for row in rows]
+        assignments = [dict(row) for row in rows]
+
+    # For an early MVP, casefold in Python also handles Cyrillic case-insensitively.
+    # Full-text indexing and pagination are planned when the dataset grows.
+    normalized_query = query.strip().casefold()
+    normalized_subject = subject.strip().casefold()
+    return [
+        item for item in assignments
+        if (not normalized_subject or item["subject"].casefold() == normalized_subject)
+        and (
+            not normalized_query
+            or normalized_query in item["title"].casefold()
+            or normalized_query in item["description"].casefold()
+        )
+    ]
 
 
 def add_assignment(database_path: Path, title: str, subject: str, description: str) -> dict:

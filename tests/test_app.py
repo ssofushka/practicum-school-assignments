@@ -80,3 +80,19 @@ class PracticumApiTests(unittest.TestCase):
             json={"title": "a  ", "subject": "IT", "description": "Текст с достаточной длиной"},
         )
         self.assertEqual(response.status_code, 422)
+
+    def test_search_and_subject_filter_are_case_insensitive(self):
+        self.create_assignment()
+        self.client.post(
+            "/api/assignments",
+            headers={"X-Teacher-Key": "secret-for-testing"},
+            json={"title": "Реки России", "subject": "География", "description": "Опишите основные реки европейской части страны."},
+        )
+        response = self.client.get("/api/assignments", params={"q": "РЕКИ", "subject": "география"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 1)
+        self.assertEqual(response.json()[0]["title"], "Реки России")
+
+    def test_search_query_length_is_limited(self):
+        self.create_assignment()
+        self.assertEqual(self.client.get("/api/assignments", params={"q": "x" * 121}).status_code, 422)

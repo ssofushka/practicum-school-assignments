@@ -13,6 +13,7 @@
 ```bash
 git remote add origin https://github.com/ACCOUNT/practicum-school-assignments.git
 git push -u origin main
+git push -u origin feature/assignment-search
 ```
 
 Для новых локальных коммитов установите **своё** имя и почту в Git (не копируйте чужие данные):
@@ -22,6 +23,6 @@ git config user.name "YOUR_GITHUB_NAME"
 git config user.email "YOUR_VERIFIED_GITHUB_EMAIL"
 ```
 
-После публикации создадим Issues и реальные feature-ветки с Pull Request. Не нужно создавать пустые PR или мусорные коммиты ради требований.
+После публикации первая настоящая ветка `feature/assignment-search` уже будет готова к Pull Request в `main`: в ней находится поиск заданий и фильтрация по предметам с тестами. Затем создадим Issues и следующие feature-ветки. Не нужно создавать пустые PR или мусорные коммиты ради требований.
 
 Если репозиторий частный, преподавателю потребуется доступ; публичная публикация — отдельное решение владельца.
