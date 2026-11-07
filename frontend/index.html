@@ -59,6 +59,10 @@
 
     <section id="tasks" class="tasks" aria-labelledby="tasks-heading">
       <div class="section-heading"><div><div class="eyebrow">Практика каждый день</div><h2 id="tasks-heading">Доступные задания</h2></div><span id="task-counter" class="count-badge">Загрузка…</span></div>
+      <div class="task-filters">
+        <label class="search-field" for="task-search"><span aria-hidden="true">⌕</span><input id="task-search" type="search" placeholder="Поиск по названию или условию..." autocomplete="off"></label>
+        <label class="subject-filter" for="subject-filter"><span>Предмет</span><select id="subject-filter"><option value="">Все предметы</option></select></label>
+      </div>
       <div id="assignment-list" class="assignment-grid" aria-live="polite"><div class="empty-card">Загружаем задания…</div></div>
     </section>
 

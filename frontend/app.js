@@ -1,7 +1,7 @@
 "use strict";
 
 const find = (id) => document.getElementById(id);
-const state = { assignments: [], selectedAssignment: null, teacherOpen: false };
+const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "" };
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
@@ -38,14 +38,24 @@ function element(tag, className, text) {
 function renderAssignments() {
   const container = find("assignment-list");
   container.replaceChildren();
-  find("task-counter").textContent = `${state.assignments.length} заданий`;
+  const query = state.search.trim().toLocaleLowerCase("ru");
+  const visible = state.assignments.filter((assignment) =>
+    (!state.subject || assignment.subject === state.subject)
+    && (!query || `${assignment.title} ${assignment.description}`.toLocaleLowerCase("ru").includes(query))
+  );
+  find("task-counter").textContent = visible.length === state.assignments.length
+    ? `${visible.length} заданий`
+    : `${visible.length} из ${state.assignments.length}`;
 
-  if (!state.assignments.length) {
-    container.append(element("div", "empty-card", "Пока нет заданий. Преподаватель скоро их добавит!"));
+  if (!visible.length) {
+    const message = state.assignments.length
+      ? "По этому запросу заданий нет. Попробуйте изменить поиск или предмет."
+      : "Пока нет заданий. Преподаватель скоро их добавит!";
+    container.append(element("div", "empty-card", message));
     return;
   }
 
-  for (const assignment of state.assignments) {
+  for (const assignment of visible) {
     const card = element("article", "assignment-card");
     card.append(element("span", "subject-pill", assignment.subject));
     card.append(element("h3", "", assignment.title));
@@ -71,8 +81,29 @@ function renderAssignments() {
 
 async function reloadAssignments() {
   state.assignments = await request("/api/assignments");
+  const select = find("subject-filter");
+  const subjects = [...new Set(state.assignments.map((assignment) => assignment.subject))].sort((a, b) => a.localeCompare(b, "ru"));
+  select.replaceChildren(element("option", "", "Все предметы"));
+  select.firstChild.value = "";
+  for (const subject of subjects) {
+    const option = element("option", "", subject);
+    option.value = subject;
+    select.append(option);
+  }
+  if (!subjects.includes(state.subject)) state.subject = "";
+  select.value = state.subject;
   renderAssignments();
 }
+
+find("task-search").addEventListener("input", (event) => {
+  state.search = event.target.value;
+  renderAssignments();
+});
+
+find("subject-filter").addEventListener("change", (event) => {
+  state.subject = event.target.value;
+  renderAssignments();
+});
 
 function showAnswer(assignment) {
   state.selectedAssignment = assignment;

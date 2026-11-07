@@ -5,7 +5,7 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException, status
+from fastapi import FastAPI, Header, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -74,8 +74,8 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
         return {"status": "ok"}
 
     @application.get("/api/assignments")
-    def assignments():
-        return db.list_assignments(storage)
+    def assignments(q: str = Query(default="", max_length=120), subject: str = Query(default="", max_length=60)):
+        return db.list_assignments(storage, query=q, subject=subject)
 
     @application.post("/api/assignments", status_code=status.HTTP_201_CREATED)
     def create_assignment(payload: AssignmentCreate, x_teacher_key: str | None = Header(default=None)):
