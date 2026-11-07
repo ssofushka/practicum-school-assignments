@@ -1,0 +1,98 @@
+"""SQLite persistence for assignments and student submissions."""
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+
+SCHEMA = """
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS assignments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    description TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    assignment_id INTEGER NOT NULL REFERENCES assignments(id),
+    student_name TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    submitted_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_submissions_assignment
+ON submissions(assignment_id);
+"""
+
+
+@contextmanager
+def connection(database_path: Path):
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(database_path, timeout=10)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def initialize_database(database_path: Path) -> None:
+    with connection(database_path) as db:
+        db.executescript(SCHEMA)
+
+
+def list_assignments(database_path: Path) -> list[dict]:
+    with connection(database_path) as db:
+        rows = db.execute(
+            "SELECT id, title, subject, description, created_at "
+            "FROM assignments ORDER BY id DESC"
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def add_assignment(database_path: Path, title: str, subject: str, description: str) -> dict:
+    with connection(database_path) as db:
+        cursor = db.execute(
+            "INSERT INTO assignments(title, subject, description) VALUES (?, ?, ?)",
+            (title, subject, description),
+        )
+        row = db.execute(
+            "SELECT id, title, subject, description, created_at FROM assignments WHERE id = ?",
+            (cursor.lastrowid,),
+        ).fetchone()
+        return dict(row)
+
+
+def assignment_exists(database_path: Path, assignment_id: int) -> bool:
+    with connection(database_path) as db:
+        return db.execute("SELECT 1 FROM assignments WHERE id = ?", (assignment_id,)).fetchone() is not None
+
+
+def add_submission(database_path: Path, assignment_id: int, student_name: str, answer: str) -> dict:
+    with connection(database_path) as db:
+        cursor = db.execute(
+            "INSERT INTO submissions(assignment_id, student_name, answer) VALUES (?, ?, ?)",
+            (assignment_id, student_name, answer),
+        )
+        row = db.execute(
+            "SELECT id, assignment_id, student_name, answer, submitted_at "
+            "FROM submissions WHERE id = ?",
+            (cursor.lastrowid,),
+        ).fetchone()
+        return dict(row)
+
+
+def list_submissions(database_path: Path, assignment_id: int) -> list[dict]:
+    with connection(database_path) as db:
+        rows = db.execute(
+            "SELECT id, assignment_id, student_name, answer, submitted_at "
+            "FROM submissions WHERE assignment_id = ? ORDER BY id DESC",
+            (assignment_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]

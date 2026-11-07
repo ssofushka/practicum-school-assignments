@@ -1,0 +1,14 @@
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_PATH: /data/practicum.db
+      TEACHER_KEY: ${TEACHER_KEY:?Set TEACHER_KEY in your .env file}
+    ports:
+      - "${APP_BIND:-127.0.0.1}:8000:8000"
+    volumes:
+      - practicum_data:/data
+
+volumes:
+  practicum_data:

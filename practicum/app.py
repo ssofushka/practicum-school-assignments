@@ -1,0 +1,101 @@
+"""FastAPI application and its small JSON API."""
+
+import os
+import secrets
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Header, HTTPException, status
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
+
+from practicum import db
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+PUBLIC_DIR = BASE_DIR / "frontend"
+
+
+class AssignmentCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=120)
+    subject: str = Field(min_length=2, max_length=60)
+    description: str = Field(min_length=10, max_length=5000)
+
+    @field_validator("title", "subject", "description", mode="before")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not isinstance(value, str):
+            return value
+        if not value.strip():
+            raise ValueError("Поле не должно быть пустым")
+        return value.strip()
+
+
+class SubmissionCreate(BaseModel):
+    student_name: str = Field(min_length=2, max_length=100)
+    answer: str = Field(min_length=1, max_length=10000)
+
+    @field_validator("student_name", "answer", mode="before")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not isinstance(value, str):
+            return value
+        if not value.strip():
+            raise ValueError("Поле не должно быть пустым")
+        return value.strip()
+
+
+def create_app(database_path: Path | None = None, teacher_key: str | None = None) -> FastAPI:
+    storage = Path(database_path or os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "practicum.db")))
+    secret = teacher_key if teacher_key is not None else os.getenv("TEACHER_KEY", "")
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        db.initialize_database(storage)
+        yield
+
+    application = FastAPI(title="Практикум", version="0.1.0", lifespan=lifespan)
+    application.mount("/assets", StaticFiles(directory=str(PUBLIC_DIR)), name="assets")
+
+    def require_teacher_key(value: str | None) -> None:
+        # Without an explicitly configured key the teacher API stays disabled.
+        if not secret:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Код преподавателя не настроен")
+        if value is None or not secrets.compare_digest(value, secret):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный код преподавателя")
+
+    @application.get("/", include_in_schema=False)
+    def homepage():
+        return FileResponse(PUBLIC_DIR / "index.html")
+
+    @application.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @application.get("/api/assignments")
+    def assignments():
+        return db.list_assignments(storage)
+
+    @application.post("/api/assignments", status_code=status.HTTP_201_CREATED)
+    def create_assignment(payload: AssignmentCreate, x_teacher_key: str | None = Header(default=None)):
+        require_teacher_key(x_teacher_key)
+        return db.add_assignment(storage, payload.title, payload.subject, payload.description)
+
+    @application.post("/api/assignments/{assignment_id}/submissions", status_code=status.HTTP_201_CREATED)
+    def create_submission(assignment_id: int, payload: SubmissionCreate):
+        if not db.assignment_exists(storage, assignment_id):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
+        return db.add_submission(storage, assignment_id, payload.student_name, payload.answer)
+
+    @application.get("/api/assignments/{assignment_id}/submissions")
+    def submissions(assignment_id: int, x_teacher_key: str | None = Header(default=None)):
+        require_teacher_key(x_teacher_key)
+        if not db.assignment_exists(storage, assignment_id):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
+        return db.list_submissions(storage, assignment_id)
+
+    return application
+
+
+app = create_app()

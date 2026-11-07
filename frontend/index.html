@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f8fc">
+  <title>Практикум — задания для школьников</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Практикум — главная">
+      <span class="brand-icon">П</span><span>Практикум<span class="brand-dot">.</span></span>
+    </a>
+    <span class="top-note">Учиться интересно, когда есть практика</span>
+    <button type="button" id="teacher-toggle" class="text-button" aria-expanded="false">Для преподавателя <span aria-hidden="true">↗</span></button>
+  </header>
+
+  <main class="container">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-content">
+        <span class="eyebrow"><span class="sparkle" aria-hidden="true">✦</span> Пространство для знаний</span>
+        <h1 id="hero-title">Задания, с которых<br>начинаются <em>открытия.</em></h1>
+        <p>Выбирай интересную задачу, изучай условие и отправляй своё решение. Всё необходимое — в одном месте.</p>
+        <a class="primary-button" href="#tasks">Смотреть задания <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+        <div class="note-card card-back"><span>√</span><span>π</span><span>{ }</span></div>
+        <div class="note-card card-front"><div class="card-top"><span class="mini-icon">✓</span><i></i><i></i></div><div class="note-line wide"></div><div class="note-line"></div><div class="note-line short"></div><span class="paper-star">✳</span></div>
+        <span class="floating-star star-one">✦</span><span class="floating-star star-two">✳</span>
+      </div>
+    </section>
+
+    <section class="notice" aria-label="Информация о демоверсии">
+      <span class="notice-symbol" aria-hidden="true">i</span>
+      <p>Это учебная демоверсия. Пока используйте вымышленные имена и тестовые ответы — реальные персональные данные школьников не вводите.</p>
+    </section>
+
+    <section id="teacher-panel" class="teacher-panel hidden" aria-labelledby="teacher-heading">
+      <div class="section-heading"><div><div class="eyebrow">Рабочее пространство</div><h2 id="teacher-heading">Кабинет преподавателя</h2></div><span class="section-caption">Создание и проверка заданий</span></div>
+      <div class="teacher-grid">
+        <form id="teacher-form" class="surface-card stack">
+          <label for="teacher-key">Код преподавателя</label>
+          <input id="teacher-key" type="password" autocomplete="off" placeholder="Код из конфигурации сервиса" required>
+          <div class="input-divider"></div>
+          <label for="new-title">Название задания</label>
+          <input id="new-title" maxlength="120" minlength="3" required placeholder="Например, Циклы и условия">
+          <label for="new-subject">Предмет</label>
+          <input id="new-subject" maxlength="60" minlength="2" required placeholder="Информатика">
+          <label for="new-description">Условие задания</label>
+          <textarea id="new-description" minlength="10" maxlength="5000" rows="5" required placeholder="Опиши, что необходимо выполнить..."></textarea>
+          <button class="primary-button" type="submit">Опубликовать задание <span aria-hidden="true">→</span></button>
+        </form>
+        <aside id="teacher-results" class="surface-card results-card" aria-live="polite"><h3>Ответы учеников</h3><p class="muted">После публикации задания нажми «Ответы» в его карточке, чтобы посмотреть отправленные решения.</p></aside>
+      </div>
+    </section>
+
+    <section id="tasks" class="tasks" aria-labelledby="tasks-heading">
+      <div class="section-heading"><div><div class="eyebrow">Практика каждый день</div><h2 id="tasks-heading">Доступные задания</h2></div><span id="task-counter" class="count-badge">Загрузка…</span></div>
+      <div id="assignment-list" class="assignment-grid" aria-live="polite"><div class="empty-card">Загружаем задания…</div></div>
+    </section>
+
+    <section id="answer-panel" class="answer-panel hidden" aria-labelledby="answer-heading">
+      <div class="section-heading"><div><div class="eyebrow">Твоя работа</div><h2 id="answer-heading">Отправить решение</h2></div><button id="close-answer" class="text-button" type="button">Закрыть ✕</button></div>
+      <form id="answer-form" class="surface-card stack">
+        <p id="selected-task" class="selected-task"></p>
+        <label for="student-name">Имя (для демо — вымышленное)</label>
+        <input id="student-name" minlength="2" maxlength="100" required placeholder="Например, Ученик 1">
+        <label for="student-answer">Твой ответ</label>
+        <textarea id="student-answer" rows="6" maxlength="10000" required placeholder="Введи решение или код программы..."></textarea>
+        <button class="primary-button" type="submit">Отправить ответ <span aria-hidden="true">→</span></button>
+      </form>
+    </section>
+  </main>
+  <footer class="footer"><span>© Практикум · учебный проект</span><span>Создано для любознательных</span></footer>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>

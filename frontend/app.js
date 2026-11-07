@@ -1,0 +1,164 @@
+"use strict";
+
+const find = (id) => document.getElementById(id);
+const state = { assignments: [], selectedAssignment: null, teacherOpen: false };
+
+async function request(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    const detail = Array.isArray(result.detail)
+      ? result.detail.map((problem) => problem.msg).join("; ")
+      : result.detail || "Не удалось выполнить запрос";
+    throw new Error(detail);
+  }
+  return result;
+}
+
+let toastTimer;
+function notify(message, error = false) {
+  const toast = find("toast");
+  toast.textContent = message;
+  toast.classList.toggle("error", error);
+  toast.classList.remove("hidden");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.add("hidden"), 4800);
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function renderAssignments() {
+  const container = find("assignment-list");
+  container.replaceChildren();
+  find("task-counter").textContent = `${state.assignments.length} заданий`;
+
+  if (!state.assignments.length) {
+    container.append(element("div", "empty-card", "Пока нет заданий. Преподаватель скоро их добавит!"));
+    return;
+  }
+
+  for (const assignment of state.assignments) {
+    const card = element("article", "assignment-card");
+    card.append(element("span", "subject-pill", assignment.subject));
+    card.append(element("h3", "", assignment.title));
+    card.append(element("p", "", assignment.description));
+
+    const actions = element("div", "card-actions");
+    const reply = element("button", "small-link", "Выполнить →");
+    reply.type = "button";
+    reply.addEventListener("click", () => showAnswer(assignment));
+    actions.append(reply);
+
+    if (state.teacherOpen) {
+      const submissions = element("button", "small-link alt", "Ответы учеников");
+      submissions.type = "button";
+      submissions.addEventListener("click", () => showSubmissions(assignment));
+      actions.append(submissions);
+    }
+
+    card.append(actions);
+    container.append(card);
+  }
+}
+
+async function reloadAssignments() {
+  state.assignments = await request("/api/assignments");
+  renderAssignments();
+}
+
+function showAnswer(assignment) {
+  state.selectedAssignment = assignment;
+  find("selected-task").textContent = `${assignment.subject} · ${assignment.title}`;
+  find("answer-panel").classList.remove("hidden");
+  find("answer-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function showSubmissions(assignment) {
+  const area = find("teacher-results");
+  area.replaceChildren(element("h3", "", `Ответы: ${assignment.title}`), element("p", "muted", "Загружаем..."));
+  try {
+    const submissions = await request(`/api/assignments/${assignment.id}/submissions`, {
+      headers: { "X-Teacher-Key": find("teacher-key").value },
+    });
+    area.replaceChildren(element("h3", "", `Ответы: ${assignment.title}`));
+    if (!submissions.length) area.append(element("p", "muted", "Пока никто не отправил решение."));
+    for (const submission of submissions) {
+      const item = element("div", "submission-item");
+      item.append(element("strong", "", submission.student_name));
+      item.append(element("span", "", submission.submitted_at + " UTC"));
+      item.append(element("p", "", submission.answer));
+      area.append(item);
+    }
+  } catch (error) {
+    area.replaceChildren(element("h3", "", "Ответы учеников"), element("p", "muted", error.message));
+    notify(error.message, true);
+  }
+}
+
+find("teacher-toggle").addEventListener("click", () => {
+  state.teacherOpen = !state.teacherOpen;
+  find("teacher-toggle").setAttribute("aria-expanded", String(state.teacherOpen));
+  find("teacher-panel").classList.toggle("hidden", !state.teacherOpen);
+  renderAssignments();
+  if (state.teacherOpen) find("teacher-panel").scrollIntoView({ behavior: "smooth" });
+});
+
+find("close-answer").addEventListener("click", () => {
+  find("answer-panel").classList.add("hidden");
+  state.selectedAssignment = null;
+});
+
+find("teacher-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("button[type='submit']");
+  button.disabled = true;
+  try {
+    await request("/api/assignments", {
+      method: "POST",
+      headers: { "X-Teacher-Key": find("teacher-key").value },
+      body: JSON.stringify({
+        title: find("new-title").value,
+        subject: find("new-subject").value,
+        description: find("new-description").value,
+      }),
+    });
+    find("new-title").value = "";
+    find("new-subject").value = "";
+    find("new-description").value = "";
+    await reloadAssignments();
+    notify("Задание опубликовано!");
+  } catch (error) { notify(error.message, true); }
+  finally { button.disabled = false; }
+});
+
+find("answer-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!state.selectedAssignment) return;
+  const button = event.currentTarget.querySelector("button[type='submit']");
+  button.disabled = true;
+  try {
+    await request(`/api/assignments/${state.selectedAssignment.id}/submissions`, {
+      method: "POST",
+      body: JSON.stringify({ student_name: find("student-name").value, answer: find("student-answer").value }),
+    });
+    find("student-answer").value = "";
+    find("answer-panel").classList.add("hidden");
+    state.selectedAssignment = null;
+    notify("Ответ успешно отправлен!");
+  } catch (error) { notify(error.message, true); }
+  finally { button.disabled = false; }
+});
+
+reloadAssignments().catch((error) => {
+  find("assignment-list").replaceChildren(element("div", "empty-card", "Не удалось загрузить задания"));
+  find("task-counter").textContent = "Ошибка загрузки";
+  notify(error.message, true);
+});
