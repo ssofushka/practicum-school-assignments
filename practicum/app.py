@@ -6,11 +6,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Query, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from practicum import db
+from practicum.export import submissions_csv
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -94,6 +95,18 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
         if not db.assignment_exists(storage, assignment_id):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
         return db.list_submissions(storage, assignment_id)
+
+    @application.get("/api/assignments/{assignment_id}/submissions.csv")
+    def export_submissions(assignment_id: int, x_teacher_key: str | None = Header(default=None)):
+        require_teacher_key(x_teacher_key)
+        if not db.assignment_exists(storage, assignment_id):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
+        content = submissions_csv(db.list_submissions(storage, assignment_id))
+        return Response(
+            content=content,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="submissions-{assignment_id}.csv"', "X-Content-Type-Options": "nosniff"},
+        )
 
     return application
 
