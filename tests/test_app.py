@@ -110,10 +110,10 @@ class PracticumApiTests(unittest.TestCase):
         self.assertEqual(self.client.get(url).status_code, 401)
         response = self.client.get(url, headers={"X-Teacher-Key": "secret-for-testing"})
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.content.startswith(b"\\xef\\xbb\\xbf"))
+        self.assertTrue(response.content.startswith(bytes.fromhex("efbbbf")))
         self.assertIn("attachment;", response.headers["content-disposition"])
         records = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
-        self.assertEqual(records[1][2:], ["Ученик", "Ответ с кириллицей", records[1][4]])
+        self.assertEqual(records[1][2:4], ["Ученик", "Ответ с кириллицей"])
 
     def test_csv_export_escapes_formula_and_handles_empty(self):
         import csv
