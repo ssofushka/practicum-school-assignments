@@ -96,3 +96,43 @@ class PracticumApiTests(unittest.TestCase):
     def test_search_query_length_is_limited(self):
         self.create_assignment()
         self.assertEqual(self.client.get("/api/assignments", params={"q": "x" * 121}).status_code, 422)
+
+    def test_csv_export_requires_teacher_key_and_returns_utf8(self):
+        import csv
+        import io
+
+        assignment_id = self.create_assignment().json()["id"]
+        self.client.post(
+            f"/api/assignments/{assignment_id}/submissions",
+            json={"student_name": "Ученик", "answer": "Ответ с кириллицей"},
+        )
+        url = f"/api/assignments/{assignment_id}/submissions.csv"
+        self.assertEqual(self.client.get(url).status_code, 401)
+        response = self.client.get(url, headers={"X-Teacher-Key": "secret-for-testing"})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.content.startswith(bytes.fromhex("efbbbf")))
+        self.assertIn("attachment;", response.headers["content-disposition"])
+        records = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+        self.assertEqual(records[1][2:4], ["Ученик", "Ответ с кириллицей"])
+
+    def test_csv_export_escapes_formula_and_handles_empty(self):
+        import csv
+        import io
+
+        assignment_id = self.create_assignment().json()["id"]
+        url = f"/api/assignments/{assignment_id}/submissions.csv"
+        headers = {"X-Teacher-Key": "secret-for-testing"}
+        empty = self.client.get(url, headers=headers)
+        self.assertEqual(len(list(csv.reader(io.StringIO(empty.content.decode("utf-8-sig"))))), 1)
+        self.client.post(
+            f"/api/assignments/{assignment_id}/submissions",
+            json={"student_name": "=SUM(1,1)", "answer": "  +HYPERLINK(1,2)"},
+        )
+        response = self.client.get(url, headers=headers)
+        records = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+        self.assertEqual(records[1][2], "'=SUM(1,1)")
+        # SubmissionCreate strips outer whitespace before the CSV exporter receives it.
+        self.assertEqual(records[1][3], "'+HYPERLINK(1,2)")
+        from practicum.export import safe_cell
+        self.assertEqual(safe_cell("  +HYPERLINK(1,2)"), "'  +HYPERLINK(1,2)")
+        self.assertEqual(self.client.get("/api/assignments/99999/submissions.csv", headers=headers).status_code, 404)
