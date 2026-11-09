@@ -131,5 +131,8 @@ class PracticumApiTests(unittest.TestCase):
         response = self.client.get(url, headers=headers)
         records = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
         self.assertEqual(records[1][2], "'=SUM(1,1)")
-        self.assertEqual(records[1][3], "'  +HYPERLINK(1,2)")
+        # SubmissionCreate strips outer whitespace before the CSV exporter receives it.
+        self.assertEqual(records[1][3], "'+HYPERLINK(1,2)")
+        from practicum.export import safe_cell
+        self.assertEqual(safe_cell("  +HYPERLINK(1,2)"), "'  +HYPERLINK(1,2)")
         self.assertEqual(self.client.get("/api/assignments/99999/submissions.csv", headers=headers).status_code, 404)
