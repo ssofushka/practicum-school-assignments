@@ -33,6 +33,10 @@ class AssignmentCreate(BaseModel):
         return value.strip()
 
 
+class ArchiveUpdate(BaseModel):
+    archived: bool
+
+
 class SubmissionCreate(BaseModel):
     student_name: str = Field(min_length=2, max_length=100)
     answer: str = Field(min_length=1, max_length=10000)
@@ -75,8 +79,23 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
         return {"status": "ok"}
 
     @application.get("/api/assignments")
-    def assignments(q: str = Query(default="", max_length=120), subject: str = Query(default="", max_length=60)):
-        return db.list_assignments(storage, query=q, subject=subject)
+    def assignments(
+        q: str = Query(default="", max_length=120),
+        subject: str = Query(default="", max_length=60),
+        include_archived: bool = False,
+        x_teacher_key: str | None = Header(default=None),
+    ):
+        if include_archived:
+            require_teacher_key(x_teacher_key)
+        return db.list_assignments(storage, query=q, subject=subject, include_archived=include_archived)
+
+    @application.patch("/api/assignments/{assignment_id}/archive")
+    def archive_assignment(assignment_id: int, payload: ArchiveUpdate, x_teacher_key: str | None = Header(default=None)):
+        require_teacher_key(x_teacher_key)
+        assignment = db.set_assignment_archived(storage, assignment_id, payload.archived)
+        if assignment is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
+        return assignment
 
     @application.post("/api/assignments", status_code=status.HTTP_201_CREATED)
     def create_assignment(payload: AssignmentCreate, x_teacher_key: str | None = Header(default=None)):
@@ -85,8 +104,8 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
 
     @application.post("/api/assignments/{assignment_id}/submissions", status_code=status.HTTP_201_CREATED)
     def create_submission(assignment_id: int, payload: SubmissionCreate):
-        if not db.assignment_exists(storage, assignment_id):
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
+        if not db.assignment_exists(storage, assignment_id, include_archived=False):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено или находится в архиве")
         return db.add_submission(storage, assignment_id, payload.student_name, payload.answer)
 
     @application.get("/api/assignments/{assignment_id}/submissions")
