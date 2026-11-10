@@ -136,3 +136,59 @@ class PracticumApiTests(unittest.TestCase):
         from practicum.export import safe_cell
         self.assertEqual(safe_cell("  +HYPERLINK(1,2)"), "'  +HYPERLINK(1,2)")
         self.assertEqual(self.client.get("/api/assignments/99999/submissions.csv", headers=headers).status_code, 404)
+
+    def test_archive_requires_teacher_key_and_preserves_submissions(self):
+        assignment_id = self.create_assignment().json()["id"]
+        url = f"/api/assignments/{assignment_id}/archive"
+        self.client.post(
+            f"/api/assignments/{assignment_id}/submissions",
+            json={"student_name": "Тестовый ученик", "answer": "Решение"},
+        )
+        self.assertEqual(self.client.patch(url, json={"archived": True}).status_code, 401)
+        self.assertEqual(self.client.patch(url, headers={"X-Teacher-Key": "wrong"}, json={"archived": True}).status_code, 401)
+        headers = {"X-Teacher-Key": "secret-for-testing"}
+        response = self.client.patch(url, headers=headers, json={"archived": True})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["archived"], 1)
+        self.assertEqual(self.client.get("/api/assignments").json(), [])
+        self.assertEqual(self.client.get("/api/assignments", params={"include_archived": True}).status_code, 401)
+        archived = self.client.get("/api/assignments", params={"include_archived": True}, headers=headers).json()
+        self.assertEqual(len(archived), 1)
+        self.assertEqual(archived[0]["archived"], 1)
+        self.assertEqual(
+            self.client.post(f"/api/assignments/{assignment_id}/submissions",
+                json={"student_name": "Ученик", "answer": "Поздний ответ"}).status_code, 404
+        )
+        self.assertEqual(len(self.client.get(f"/api/assignments/{assignment_id}/submissions", headers=headers).json()), 1)
+        self.assertEqual(self.client.patch(url, headers=headers, json={"archived": False}).json()["archived"], 0)
+        self.assertEqual(len(self.client.get("/api/assignments").json()), 1)
+
+    def test_archive_validation_and_missing_assignment(self):
+        headers = {"X-Teacher-Key": "secret-for-testing"}
+        self.assertEqual(self.client.patch("/api/assignments/999/archive", headers=headers, json={"archived": True}).status_code, 404)
+        assignment_id = self.create_assignment().json()["id"]
+        url = f"/api/assignments/{assignment_id}/archive"
+        self.assertEqual(self.client.patch(url, headers=headers, json={"archived": "maybe"}).status_code, 422)
+
+    def test_existing_database_is_migrated_without_data_loss(self):
+        import sqlite3
+        from practicum import db
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.db"
+            with sqlite3.connect(path) as connection:
+                connection.execute(
+                    "CREATE TABLE assignments (id INTEGER PRIMARY KEY, title TEXT NOT NULL, "
+                    "subject TEXT NOT NULL, description TEXT NOT NULL, created_at TEXT NOT NULL)"
+                )
+                connection.execute(
+                    "INSERT INTO assignments VALUES (1, 'Старое задание', 'Математика', "
+                    "'Текст старого задания', '2026-01-01')"
+                )
+            db.initialize_database(path)
+            db.initialize_database(path)
+            items = db.list_assignments(path)
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0]["archived"], 0)
+            self.assertEqual(db.set_assignment_archived(path, 1, True)["archived"], 1)
+            self.assertEqual(db.list_assignments(path), [])
