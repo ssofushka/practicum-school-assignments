@@ -3,6 +3,7 @@
 import os
 import secrets
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Query, status
@@ -22,6 +23,7 @@ class AssignmentCreate(BaseModel):
     title: str = Field(min_length=3, max_length=120)
     subject: str = Field(min_length=2, max_length=60)
     description: str = Field(min_length=10, max_length=5000)
+    due_at: datetime | None = None
 
     @field_validator("title", "subject", "description", mode="before")
     @classmethod
@@ -31,6 +33,13 @@ class AssignmentCreate(BaseModel):
         if not value.strip():
             raise ValueError("Поле не должно быть пустым")
         return value.strip()
+
+    @field_validator("due_at")
+    @classmethod
+    def require_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("Укажите часовой пояс срока сдачи")
+        return value.astimezone(timezone.utc) if value is not None else None
 
 
 class ArchiveUpdate(BaseModel):
@@ -100,7 +109,8 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
     @application.post("/api/assignments", status_code=status.HTTP_201_CREATED)
     def create_assignment(payload: AssignmentCreate, x_teacher_key: str | None = Header(default=None)):
         require_teacher_key(x_teacher_key)
-        return db.add_assignment(storage, payload.title, payload.subject, payload.description)
+        return db.add_assignment(storage, payload.title, payload.subject, payload.description,
+                                 payload.due_at.isoformat().replace("+00:00", "Z") if payload.due_at else None)
 
     @application.post("/api/assignments/{assignment_id}/submissions", status_code=status.HTTP_201_CREATED)
     def create_submission(assignment_id: int, payload: SubmissionCreate):

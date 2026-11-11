@@ -35,6 +35,14 @@ function element(tag, className, text) {
   return node;
 }
 
+function deadlineLabel(dueAt) {
+  if (!dueAt) return null;
+  const date = new Date(dueAt);
+  if (Number.isNaN(date.getTime())) return "Срок сдачи не указан";
+  const formatted = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(date);
+  return `${Date.now() > date.getTime() ? "Срок истёк" : "Сдать до"}: ${formatted}`;
+}
+
 function renderAssignments() {
   const container = find("assignment-list");
   container.replaceChildren();
@@ -60,6 +68,8 @@ function renderAssignments() {
     card.append(element("span", "subject-pill", assignment.subject));
     card.append(element("h3", "", assignment.title));
     card.append(element("p", "", assignment.description));
+    const deadline = deadlineLabel(assignment.due_at);
+    if (deadline) card.append(element("p", "muted", deadline));
 
     const actions = element("div", "card-actions");
     const reply = element("button", "small-link", "Выполнить →");
@@ -186,11 +196,13 @@ find("teacher-form").addEventListener("submit", async (event) => {
         title: find("new-title").value,
         subject: find("new-subject").value,
         description: find("new-description").value,
+        due_at: find("new-due-at").value ? new Date(find("new-due-at").value).toISOString() : null,
       }),
     });
     find("new-title").value = "";
     find("new-subject").value = "";
     find("new-description").value = "";
+    find("new-due-at").value = "";
     await reloadAssignments();
     notify("Задание опубликовано!");
   } catch (error) { notify(error.message, true); }
