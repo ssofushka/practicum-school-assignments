@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS assignments (
     subject TEXT NOT NULL,
     description TEXT NOT NULL,
     archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+    due_at TEXT DEFAULT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS submissions (
@@ -49,12 +50,14 @@ def initialize_database(database_path: Path) -> None:
         columns = {row['name'] for row in db.execute('PRAGMA table_info(assignments)')}
         if 'archived' not in columns:
             db.execute('ALTER TABLE assignments ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))')
+        if 'due_at' not in columns:
+            db.execute('ALTER TABLE assignments ADD COLUMN due_at TEXT DEFAULT NULL')
 
 
 def list_assignments(database_path: Path, query: str = "", subject: str = "", include_archived: bool = False) -> list[dict]:
     with connection(database_path) as db:
         rows = db.execute(
-            "SELECT id, title, subject, description, created_at, archived "
+            "SELECT id, title, subject, description, created_at, archived, due_at "
             "FROM assignments ORDER BY id DESC"
         ).fetchall()
         assignments = [dict(row) for row in rows]
@@ -75,14 +78,14 @@ def list_assignments(database_path: Path, query: str = "", subject: str = "", in
     ]
 
 
-def add_assignment(database_path: Path, title: str, subject: str, description: str) -> dict:
+def add_assignment(database_path: Path, title: str, subject: str, description: str, due_at: str | None = None) -> dict:
     with connection(database_path) as db:
         cursor = db.execute(
-            "INSERT INTO assignments(title, subject, description) VALUES (?, ?, ?)",
-            (title, subject, description),
+            "INSERT INTO assignments(title, subject, description, due_at) VALUES (?, ?, ?, ?)",
+            (title, subject, description, due_at),
         )
         row = db.execute(
-            "SELECT id, title, subject, description, created_at, archived FROM assignments WHERE id = ?",
+            "SELECT id, title, subject, description, created_at, archived, due_at FROM assignments WHERE id = ?",
             (cursor.lastrowid,),
         ).fetchone()
         return dict(row)
@@ -105,7 +108,7 @@ def set_assignment_archived(database_path: Path, assignment_id: int, archived: b
         if cursor.rowcount == 0:
             return None
         row = db.execute(
-            "SELECT id, title, subject, description, created_at, archived FROM assignments WHERE id = ?",
+            "SELECT id, title, subject, description, created_at, archived, due_at FROM assignments WHERE id = ?",
             (assignment_id,),
         ).fetchone()
         return dict(row)
