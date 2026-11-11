@@ -65,13 +65,18 @@ function renderAssignments() {
     const reply = element("button", "small-link", "Выполнить →");
     reply.type = "button";
     reply.addEventListener("click", () => showAnswer(assignment));
-    actions.append(reply);
+    if (!assignment.archived) actions.append(reply);
+    else card.append(element("span", "subject-pill", "В архиве"));
 
     if (state.teacherOpen) {
       const submissions = element("button", "small-link alt", "Ответы учеников");
       submissions.type = "button";
       submissions.addEventListener("click", () => showSubmissions(assignment));
       actions.append(submissions);
+      const archive = element("button", "small-link alt", assignment.archived ? "Восстановить" : "В архив");
+      archive.type = "button";
+      archive.addEventListener("click", () => changeArchive(assignment));
+      actions.append(archive);
     }
 
     card.append(actions);
@@ -80,7 +85,9 @@ function renderAssignments() {
 }
 
 async function reloadAssignments() {
-  state.assignments = await request("/api/assignments");
+  const includeArchived = state.teacherOpen && find("archive-filter").checked;
+  state.assignments = await request(includeArchived ? "/api/assignments?include_archived=true" : "/api/assignments",
+    includeArchived ? { headers: { "X-Teacher-Key": find("teacher-key").value } } : {});
   const select = find("subject-filter");
   const subjects = [...new Set(state.assignments.map((assignment) => assignment.subject))].sort((a, b) => a.localeCompare(b, "ru"));
   select.replaceChildren(element("option", "", "Все предметы"));
@@ -94,6 +101,22 @@ async function reloadAssignments() {
   select.value = state.subject;
   renderAssignments();
 }
+
+async function changeArchive(assignment) {
+  try {
+    await request(`/api/assignments/${assignment.id}/archive`, {
+      method: "PATCH",
+      headers: { "X-Teacher-Key": find("teacher-key").value },
+      body: JSON.stringify({ archived: !assignment.archived }),
+    });
+    await reloadAssignments();
+    notify(assignment.archived ? "Задание восстановлено" : "Задание перемещено в архив");
+  } catch (error) { notify(error.message, true); }
+}
+
+find("archive-filter").addEventListener("change", () => {
+  reloadAssignments().catch((error) => notify(error.message, true));
+});
 
 find("task-search").addEventListener("input", (event) => {
   state.search = event.target.value;
@@ -138,7 +161,11 @@ find("teacher-toggle").addEventListener("click", () => {
   state.teacherOpen = !state.teacherOpen;
   find("teacher-toggle").setAttribute("aria-expanded", String(state.teacherOpen));
   find("teacher-panel").classList.toggle("hidden", !state.teacherOpen);
-  renderAssignments();
+  find("archive-filter-label").classList.toggle("hidden", !state.teacherOpen);
+  if (!state.teacherOpen) {
+    find("archive-filter").checked = false;
+    reloadAssignments().catch((error) => notify(error.message, true));
+  } else renderAssignments();
   if (state.teacherOpen) find("teacher-panel").scrollIntoView({ behavior: "smooth" });
 });
 

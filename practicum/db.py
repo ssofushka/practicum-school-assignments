@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS assignments (
     title TEXT NOT NULL,
     subject TEXT NOT NULL,
     description TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS submissions (
@@ -45,12 +46,15 @@ def connection(database_path: Path):
 def initialize_database(database_path: Path) -> None:
     with connection(database_path) as db:
         db.executescript(SCHEMA)
+        columns = {row['name'] for row in db.execute('PRAGMA table_info(assignments)')}
+        if 'archived' not in columns:
+            db.execute('ALTER TABLE assignments ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))')
 
 
-def list_assignments(database_path: Path, query: str = "", subject: str = "") -> list[dict]:
+def list_assignments(database_path: Path, query: str = "", subject: str = "", include_archived: bool = False) -> list[dict]:
     with connection(database_path) as db:
         rows = db.execute(
-            "SELECT id, title, subject, description, created_at "
+            "SELECT id, title, subject, description, created_at, archived "
             "FROM assignments ORDER BY id DESC"
         ).fetchall()
         assignments = [dict(row) for row in rows]
@@ -61,7 +65,8 @@ def list_assignments(database_path: Path, query: str = "", subject: str = "") ->
     normalized_subject = subject.strip().casefold()
     return [
         item for item in assignments
-        if (not normalized_subject or item["subject"].casefold() == normalized_subject)
+        if (include_archived or not item["archived"])
+        and (not normalized_subject or item["subject"].casefold() == normalized_subject)
         and (
             not normalized_query
             or normalized_query in item["title"].casefold()
@@ -77,15 +82,33 @@ def add_assignment(database_path: Path, title: str, subject: str, description: s
             (title, subject, description),
         )
         row = db.execute(
-            "SELECT id, title, subject, description, created_at FROM assignments WHERE id = ?",
+            "SELECT id, title, subject, description, created_at, archived FROM assignments WHERE id = ?",
             (cursor.lastrowid,),
         ).fetchone()
         return dict(row)
 
 
-def assignment_exists(database_path: Path, assignment_id: int) -> bool:
+def assignment_exists(database_path: Path, assignment_id: int, include_archived: bool = True) -> bool:
     with connection(database_path) as db:
-        return db.execute("SELECT 1 FROM assignments WHERE id = ?", (assignment_id,)).fetchone() is not None
+        return db.execute(
+            "SELECT 1 FROM assignments WHERE id = ? AND (? OR archived = 0)",
+            (assignment_id, int(include_archived)),
+        ).fetchone() is not None
+
+
+def set_assignment_archived(database_path: Path, assignment_id: int, archived: bool) -> dict | None:
+    with connection(database_path) as db:
+        cursor = db.execute(
+            "UPDATE assignments SET archived = ? WHERE id = ?",
+            (int(archived), assignment_id),
+        )
+        if cursor.rowcount == 0:
+            return None
+        row = db.execute(
+            "SELECT id, title, subject, description, created_at, archived FROM assignments WHERE id = ?",
+            (assignment_id,),
+        ).fetchone()
+        return dict(row)
 
 
 def add_submission(database_path: Path, assignment_id: int, student_name: str, answer: str) -> dict:
