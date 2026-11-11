@@ -192,3 +192,38 @@ class PracticumApiTests(unittest.TestCase):
             self.assertEqual(items[0]["archived"], 0)
             self.assertEqual(db.set_assignment_archived(path, 1, True)["archived"], 1)
             self.assertEqual(db.list_assignments(path), [])
+
+    def test_deadline_normalizes_offset_and_survives_listing(self):
+        payload = {"title": "Сроки сдачи", "subject": "Информатика",
+                   "description": "Решите задачу до указанного срока.",
+                   "due_at": "2026-12-01T15:30:00+03:00"}
+        response = self.client.post("/api/assignments",
+            headers={"X-Teacher-Key": "secret-for-testing"}, json=payload)
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json()["due_at"], "2026-12-01T12:30:00Z")
+        self.assertEqual(self.client.get("/api/assignments").json()[0]["due_at"],
+                         "2026-12-01T12:30:00Z")
+
+    def test_deadline_is_optional_and_naive_dates_are_rejected(self):
+        self.assertIsNone(self.create_assignment().json()["due_at"])
+        for due_at in ("2026-12-01T12:30:00", "not-a-date"):
+            response = self.client.post("/api/assignments",
+                headers={"X-Teacher-Key": "secret-for-testing"},
+                json={"title": "Проверка срока", "subject": "Информатика",
+                      "description": "Описание проверочного задания", "due_at": due_at})
+            self.assertEqual(response.status_code, 422)
+
+    def test_legacy_assignment_migration_adds_nullable_deadline(self):
+        import sqlite3
+        from practicum import db
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.db"
+            with sqlite3.connect(path) as connection:
+                connection.execute("CREATE TABLE assignments (id INTEGER PRIMARY KEY, title TEXT NOT NULL, "
+                                   "subject TEXT NOT NULL, description TEXT NOT NULL, created_at TEXT NOT NULL)")
+                connection.execute("INSERT INTO assignments VALUES (1, 'Старое', 'IT', 'Описание', '2026-01-01')")
+            db.initialize_database(path)
+            db.initialize_database(path)
+            self.assertIsNone(db.list_assignments(path)[0]["due_at"])
+            self.assertEqual(db.add_assignment(path, "Новое", "IT", "Описание",
+                             "2026-12-01T12:30:00Z")["due_at"], "2026-12-01T12:30:00Z")
