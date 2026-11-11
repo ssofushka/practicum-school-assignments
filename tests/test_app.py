@@ -220,7 +220,7 @@ class PracticumApiTests(unittest.TestCase):
             path = Path(directory) / "legacy.db"
             with sqlite3.connect(path) as connection:
                 connection.execute("CREATE TABLE assignments (id INTEGER PRIMARY KEY, title TEXT NOT NULL, "
-                                   "subject TEXT NOT NULL, description TEXT NOT NULL, created_at TEXT NOT NULL)")
+                                   "subject TEXT NOT NULL, description TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))")
                 connection.execute("INSERT INTO assignments VALUES (1, 'Старое', 'IT', 'Описание', '2026-01-01')")
             db.initialize_database(path)
             db.initialize_database(path)
