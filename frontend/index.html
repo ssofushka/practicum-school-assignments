@@ -51,6 +51,9 @@
           <input id="new-subject" maxlength="60" minlength="2" required placeholder="Информатика">
           <label for="new-description">Условие задания</label>
           <textarea id="new-description" minlength="10" maxlength="5000" rows="5" required placeholder="Опиши, что необходимо выполнить..."></textarea>
+          <label for="new-due-at">Срок сдачи (необязательно)</label>
+          <input id="new-due-at" type="datetime-local">
+          <small class="muted">Время указывается в вашем часовом поясе. После срока ответы пока принимаются.</small>
           <button class="primary-button" type="submit">Опубликовать задание <span aria-hidden="true">→</span></button>
         </form>
         <aside id="teacher-results" class="surface-card results-card" aria-live="polite"><h3>Ответы учеников</h3><p class="muted">После публикации задания нажми «Ответы» в его карточке, чтобы посмотреть отправленные решения.</p></aside>
