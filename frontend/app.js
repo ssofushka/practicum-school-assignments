@@ -159,6 +159,42 @@ async function showSubmissions(assignment) {
       item.append(element("strong", "", submission.student_name));
       item.append(element("span", "", submission.submitted_at + " UTC"));
       item.append(element("p", "", submission.answer));
+      const form = element("form", "stack");
+      const statusLabel = element("label", "", "Статус проверки");
+      const statusSelect = element("select");
+      for (const [value, label] of [["pending", "Не проверено"], ["accepted", "Принято"], ["revision", "На доработку"]]) {
+        const option = element("option", "", label);
+        option.value = value;
+        statusSelect.append(option);
+      }
+      statusSelect.value = submission.review_status || "pending";
+      const commentLabel = element("label", "", "Комментарий преподавателя");
+      const comment = element("textarea");
+      comment.maxLength = 2000;
+      comment.rows = 3;
+      comment.value = submission.teacher_comment || "";
+      const save = element("button", "small-link", "Сохранить проверку");
+      save.type = "submit";
+      statusLabel.append(statusSelect);
+      commentLabel.append(comment);
+      form.append(statusLabel, commentLabel, save);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        save.disabled = true;
+        try {
+          await request(`/api/assignments/${assignment.id}/submissions/${submission.id}/review`, {
+            method: "PATCH",
+            headers: { "X-Teacher-Key": find("teacher-key").value },
+            body: JSON.stringify({ review_status: statusSelect.value, teacher_comment: comment.value }),
+          });
+          notify("Проверка сохранена");
+        } catch (error) {
+          notify(error.message, true);
+        } finally {
+          save.disabled = false;
+        }
+      });
+      item.append(form);
       area.append(item);
     }
   } catch (error) {
