@@ -9,6 +9,8 @@ from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException, Query, status
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 from practicum import db
@@ -44,6 +46,16 @@ class AssignmentCreate(BaseModel):
 
 class ArchiveUpdate(BaseModel):
     archived: bool
+
+
+class SubmissionReview(BaseModel):
+    review_status: Literal["pending", "accepted", "revision"]
+    teacher_comment: str = Field(default="", max_length=2000)
+
+    @field_validator("teacher_comment")
+    @classmethod
+    def trim_comment(cls, value: str) -> str:
+        return value.strip()
 
 
 class SubmissionCreate(BaseModel):
@@ -124,6 +136,19 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
         if not db.assignment_exists(storage, assignment_id):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
         return db.list_submissions(storage, assignment_id)
+
+    @application.patch("/api/assignments/{assignment_id}/submissions/{submission_id}/review")
+    def update_submission_review(assignment_id: int, submission_id: int, payload: SubmissionReview,
+                                 x_teacher_key: str | None = Header(default=None)):
+        require_teacher_key(x_teacher_key)
+        if payload.review_status == "revision" and not payload.teacher_comment:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                "Укажите комментарий для доработки")
+        reviewed = db.review_submission(storage, assignment_id, submission_id,
+                                        payload.review_status, payload.teacher_comment)
+        if reviewed is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Ответ не найден")
+        return reviewed
 
     @application.get("/api/assignments/{assignment_id}/submissions.csv")
     def export_submissions(assignment_id: int, x_teacher_key: str | None = Header(default=None)):

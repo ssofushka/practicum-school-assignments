@@ -227,3 +227,72 @@ class PracticumApiTests(unittest.TestCase):
             self.assertIsNone(db.list_assignments(path)[0]["due_at"])
             self.assertEqual(db.add_assignment(path, "Новое", "IT", "Описание",
                              "2026-12-01T12:30:00Z")["due_at"], "2026-12-01T12:30:00Z")
+
+    def test_review_requires_teacher_and_is_scoped_to_assignment(self):
+        first = self.create_assignment().json()["id"]
+        second = self.create_assignment().json()["id"]
+        submission = self.client.post(
+            f"/api/assignments/{first}/submissions",
+            json={"student_name": "Демо ученик", "answer": "Тестовое решение"},
+        ).json()
+        endpoint = f"/api/assignments/{first}/submissions/{submission['id']}/review"
+        headers = {"X-Teacher-Key": "secret-for-testing"}
+        payload = {"review_status": "accepted", "teacher_comment": "  Отлично!  "}
+        self.assertEqual(self.client.patch(endpoint, json=payload).status_code, 401)
+        self.assertEqual(self.client.patch(endpoint, headers={"X-Teacher-Key": "wrong"},
+                                           json=payload).status_code, 401)
+        self.assertEqual(self.client.patch(
+            f"/api/assignments/{second}/submissions/{submission['id']}/review",
+            headers=headers, json=payload).status_code, 404)
+        reviewed = self.client.patch(endpoint, headers=headers, json=payload)
+        self.assertEqual(reviewed.status_code, 200)
+        self.assertEqual(reviewed.json()["teacher_comment"], "Отлично!")
+        self.assertEqual(reviewed.json()["review_status"], "accepted")
+        stored = self.client.get(f"/api/assignments/{first}/submissions", headers=headers).json()
+        self.assertEqual(stored[0]["review_status"], "accepted")
+        self.assertEqual(stored[0]["teacher_comment"], "Отлично!")
+
+    def test_review_validates_status_and_revision_comment(self):
+        assignment_id = self.create_assignment().json()["id"]
+        submission_id = self.client.post(
+            f"/api/assignments/{assignment_id}/submissions",
+            json={"student_name": "Ученик", "answer": "42"},
+        ).json()["id"]
+        url = f"/api/assignments/{assignment_id}/submissions/{submission_id}/review"
+        headers = {"X-Teacher-Key": "secret-for-testing"}
+        self.assertEqual(self.client.patch(url, headers=headers,
+                         json={"review_status": "unknown"}).status_code, 422)
+        self.assertEqual(self.client.patch(url, headers=headers,
+                         json={"review_status": "revision", "teacher_comment": "  "}).status_code, 422)
+        self.assertEqual(self.client.patch(url, headers=headers,
+                         json={"review_status": "accepted", "teacher_comment": "x" * 2001}).status_code, 422)
+        self.assertEqual(self.client.patch(url, headers=headers,
+                         json={"review_status": "revision", "teacher_comment": "Поправь цикл"}).status_code, 200)
+        self.assertEqual(self.client.patch(url, headers=headers,
+                         json={"review_status": "pending", "teacher_comment": ""}).status_code, 200)
+
+    def test_existing_submissions_migrate_with_review_defaults(self):
+        import sqlite3
+        from practicum import db
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.db"
+            with sqlite3.connect(path) as conn:
+                conn.execute("CREATE TABLE assignments (id INTEGER PRIMARY KEY, title TEXT NOT NULL, "
+                             "subject TEXT NOT NULL, description TEXT NOT NULL, "
+                             "created_at TEXT NOT NULL DEFAULT (datetime('now')))")
+                conn.execute("CREATE TABLE submissions (id INTEGER PRIMARY KEY, "
+                             "assignment_id INTEGER NOT NULL REFERENCES assignments(id), "
+                             "student_name TEXT NOT NULL, answer TEXT NOT NULL, "
+                             "submitted_at TEXT NOT NULL DEFAULT (datetime('now')))")
+                conn.execute("INSERT INTO assignments (id,title,subject,description) "
+                             "VALUES (1,'Старое','IT','Описание')")
+                conn.execute("INSERT INTO submissions (id,assignment_id,student_name,answer) "
+                             "VALUES (1,1,'Демо','Сохранённый ответ')")
+            db.initialize_database(path)
+            db.initialize_database(path)
+            saved = db.list_submissions(path, 1)[0]
+            self.assertEqual(saved["answer"], "Сохранённый ответ")
+            self.assertEqual(saved["review_status"], "pending")
+            self.assertEqual(saved["teacher_comment"], "")
+            self.assertEqual(db.review_submission(path, 1, 1, "accepted", "Проверено")["review_status"], "accepted")
