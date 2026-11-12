@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS submissions (
     assignment_id INTEGER NOT NULL REFERENCES assignments(id),
     student_name TEXT NOT NULL,
     answer TEXT NOT NULL,
-    submitted_at TEXT NOT NULL DEFAULT (datetime('now'))
+    submitted_at TEXT NOT NULL DEFAULT (datetime('now')),
+    review_status TEXT NOT NULL DEFAULT 'pending' CHECK (review_status IN ('pending', 'accepted', 'revision')),
+    teacher_comment TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_submissions_assignment
 ON submissions(assignment_id);
@@ -52,6 +54,11 @@ def initialize_database(database_path: Path) -> None:
             db.execute('ALTER TABLE assignments ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))')
         if 'due_at' not in columns:
             db.execute('ALTER TABLE assignments ADD COLUMN due_at TEXT DEFAULT NULL')
+        submission_columns = {row['name'] for row in db.execute('PRAGMA table_info(submissions)')}
+        if 'review_status' not in submission_columns:
+            db.execute("ALTER TABLE submissions ADD COLUMN review_status TEXT NOT NULL DEFAULT 'pending'")
+        if 'teacher_comment' not in submission_columns:
+            db.execute("ALTER TABLE submissions ADD COLUMN teacher_comment TEXT NOT NULL DEFAULT ''")
 
 
 def list_assignments(database_path: Path, query: str = "", subject: str = "", include_archived: bool = False) -> list[dict]:
@@ -121,7 +128,7 @@ def add_submission(database_path: Path, assignment_id: int, student_name: str, a
             (assignment_id, student_name, answer),
         )
         row = db.execute(
-            "SELECT id, assignment_id, student_name, answer, submitted_at "
+            "SELECT id, assignment_id, student_name, answer, submitted_at, review_status, teacher_comment "
             "FROM submissions WHERE id = ?",
             (cursor.lastrowid,),
         ).fetchone()
@@ -136,3 +143,22 @@ def list_submissions(database_path: Path, assignment_id: int) -> list[dict]:
             (assignment_id,),
         ).fetchall()
         return [dict(row) for row in rows]
+
+
+def review_submission(database_path: Path, assignment_id: int, submission_id: int,
+                      review_status: str, teacher_comment: str) -> dict | None:
+    """Update one submission only when it belongs to the requested assignment."""
+    with connection(database_path) as db:
+        cursor = db.execute(
+            "UPDATE submissions SET review_status = ?, teacher_comment = ? "
+            "WHERE id = ? AND assignment_id = ?",
+            (review_status, teacher_comment, submission_id, assignment_id),
+        )
+        if cursor.rowcount == 0:
+            return None
+        row = db.execute(
+            "SELECT id, assignment_id, student_name, answer, submitted_at, "
+            "review_status, teacher_comment FROM submissions WHERE id = ?",
+            (submission_id,),
+        ).fetchone()
+        return dict(row)
