@@ -138,8 +138,8 @@ def add_submission(database_path: Path, assignment_id: int, student_name: str, a
 def list_submissions(database_path: Path, assignment_id: int) -> list[dict]:
     with connection(database_path) as db:
         rows = db.execute(
-            "SELECT id, assignment_id, student_name, answer, submitted_at "
-            "FROM submissions WHERE assignment_id = ? ORDER BY id DESC",
+            "SELECT id, assignment_id, student_name, answer, submitted_at, "
+            "review_status, teacher_comment FROM submissions WHERE assignment_id = ? ORDER BY id DESC",
             (assignment_id,),
         ).fetchall()
         return [dict(row) for row in rows]
