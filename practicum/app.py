@@ -104,11 +104,15 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
         q: str = Query(default="", max_length=120),
         subject: str = Query(default="", max_length=60),
         include_archived: bool = False,
+        limit: int | None = Query(default=None, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        sort: Literal["newest", "oldest", "title"] = "newest",
         x_teacher_key: str | None = Header(default=None),
     ):
         if include_archived:
             require_teacher_key(x_teacher_key)
-        return db.list_assignments(storage, query=q, subject=subject, include_archived=include_archived)
+        return db.list_assignments(storage, query=q, subject=subject, include_archived=include_archived,
+                                   limit=limit, offset=offset, sort=sort)
 
     @application.patch("/api/assignments/{assignment_id}/archive")
     def archive_assignment(assignment_id: int, payload: ArchiveUpdate, x_teacher_key: str | None = Header(default=None)):
