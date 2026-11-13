@@ -93,6 +93,53 @@ class PracticumApiTests(unittest.TestCase):
         self.assertEqual(len(response.json()), 1)
         self.assertEqual(response.json()[0]["title"], "Реки России")
 
+
+    def test_assignment_pages_have_stable_order_and_no_overlap(self):
+        headers = {"X-Teacher-Key": "secret-for-testing"}
+        for title in ("Яблоко", "банан", "Арбуз", "банан"):
+            response = self.client.post("/api/assignments", headers=headers,
+                json={"title": title, "subject": "Информатика",
+                      "description": "Проверочное задание для пагинации"})
+            self.assertEqual(response.status_code, 201)
+        all_items = self.client.get("/api/assignments").json()
+        first = self.client.get("/api/assignments", params={"limit": 2}).json()
+        second = self.client.get("/api/assignments", params={"limit": 2, "offset": 2}).json()
+        self.assertEqual(first + second, all_items)
+        self.assertEqual(self.client.get("/api/assignments",
+            params={"sort": "oldest"}).json(), list(reversed(all_items)))
+        titles = [item["title"] for item in self.client.get("/api/assignments",
+            params={"sort": "title"}).json()]
+        self.assertEqual(titles, ["Арбуз", "банан", "банан", "Яблоко"])
+        self.assertEqual(self.client.get("/api/assignments",
+            params={"limit": 2, "offset": 100}).json(), [])
+
+    def test_assignment_pagination_validates_inputs(self):
+        self.create_assignment()
+        for params in ({"limit": 0}, {"limit": 101}, {"limit": -1},
+                       {"offset": -1}, {"offset": "no"}, {"sort": "drop table"}):
+            self.assertEqual(self.client.get("/api/assignments",
+                params=params).status_code, 422, params)
+
+    def test_assignment_pagination_filters_before_slicing_and_protects_archive(self):
+        headers = {"X-Teacher-Key": "secret-for-testing"}
+        first = self.create_assignment().json()["id"]
+        self.client.post("/api/assignments", headers=headers,
+            json={"title": "История рек", "subject": "География",
+                  "description": "Рассмотрите основные реки России"})
+        archived = self.client.patch(f"/api/assignments/{first}/archive",
+            headers=headers, json={"archived": True})
+        self.assertEqual(archived.status_code, 200)
+        self.assertEqual(len(self.client.get("/api/assignments",
+            params={"limit": 1}).json()), 1)
+        self.assertEqual(self.client.get("/api/assignments",
+            params={"subject": "информатика", "limit": 1}).json(), [])
+        self.assertEqual(self.client.get("/api/assignments",
+            params={"include_archived": True, "limit": 1}).status_code, 401)
+        restored_view = self.client.get("/api/assignments",
+            headers=headers, params={"include_archived": True, "sort": "oldest", "limit": 1})
+        self.assertEqual(restored_view.status_code, 200)
+        self.assertEqual(restored_view.json()[0]["id"], first)
+
     def test_search_query_length_is_limited(self):
         self.create_assignment()
         self.assertEqual(self.client.get("/api/assignments", params={"q": "x" * 121}).status_code, 422)
