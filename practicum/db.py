@@ -61,7 +61,8 @@ def initialize_database(database_path: Path) -> None:
             db.execute("ALTER TABLE submissions ADD COLUMN teacher_comment TEXT NOT NULL DEFAULT ''")
 
 
-def list_assignments(database_path: Path, query: str = "", subject: str = "", include_archived: bool = False) -> list[dict]:
+def list_assignments(database_path: Path, query: str = "", subject: str = "", include_archived: bool = False,
+                     limit: int | None = None, offset: int = 0, sort: str = "newest") -> list[dict]:
     with connection(database_path) as db:
         rows = db.execute(
             "SELECT id, title, subject, description, created_at, archived, due_at "
@@ -73,7 +74,7 @@ def list_assignments(database_path: Path, query: str = "", subject: str = "", in
     # Full-text indexing and pagination are planned when the dataset grows.
     normalized_query = query.strip().casefold()
     normalized_subject = subject.strip().casefold()
-    return [
+    filtered = [
         item for item in assignments
         if (include_archived or not item["archived"])
         and (not normalized_subject or item["subject"].casefold() == normalized_subject)
@@ -83,6 +84,13 @@ def list_assignments(database_path: Path, query: str = "", subject: str = "", in
             or normalized_query in item["description"].casefold()
         )
     ]
+    if sort == "oldest":
+        filtered.sort(key=lambda item: item["id"])
+    elif sort == "title":
+        filtered.sort(key=lambda item: (item["title"].casefold(), item["id"]))
+    elif sort != "newest":
+        raise ValueError("Unsupported assignment sort order")
+    return filtered[offset:offset + limit] if limit is not None else filtered[offset:]
 
 
 def add_assignment(database_path: Path, title: str, subject: str, description: str, due_at: str | None = None) -> dict:
