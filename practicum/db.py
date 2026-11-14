@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS submissions (
     review_status TEXT NOT NULL DEFAULT 'pending' CHECK (review_status IN ('pending', 'accepted', 'revision')),
     teacher_comment TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('teacher', 'student')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE INDEX IF NOT EXISTS idx_submissions_assignment
 ON submissions(assignment_id);
 """
@@ -170,3 +177,33 @@ def review_submission(database_path: Path, assignment_id: int, submission_id: in
             (submission_id,),
         ).fetchone()
         return dict(row)
+
+
+def create_user(database_path: Path, username: str, password_hash: str, role: str) -> dict:
+    """Persist a provisioned account; never return the stored password hash."""
+    if role not in ("teacher", "student"):
+        raise ValueError("Unsupported user role")
+    if not isinstance(username, str) or not 3 <= len(username.strip()) <= 80:
+        raise ValueError("Username must contain 3 to 80 characters")
+    if not isinstance(password_hash, str) or not password_hash.startswith("scrypt$"):
+        raise ValueError("Expected a scrypt password hash")
+    with connection(database_path) as db:
+        cursor = db.execute(
+            "INSERT INTO users(username, password_hash, role) VALUES (?, ?, ?)",
+            (username.strip(), password_hash, role),
+        )
+        row = db.execute(
+            "SELECT id, username, role, created_at FROM users WHERE id = ?",
+            (cursor.lastrowid,),
+        ).fetchone()
+        return dict(row)
+
+
+def get_user_credentials(database_path: Path, username: str) -> dict | None:
+    """Internal lookup for future authentication; do not expose via public API."""
+    with connection(database_path) as db:
+        row = db.execute(
+            "SELECT id, username, password_hash, role FROM users WHERE username = ?",
+            (username,),
+        ).fetchone()
+        return dict(row) if row is not None else None
