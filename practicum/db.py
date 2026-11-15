@@ -32,6 +32,13 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL CHECK (role IN ('teacher', 'student')),
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_submissions_assignment
 ON submissions(assignment_id);
 """
@@ -207,3 +214,36 @@ def get_user_credentials(database_path: Path, username: str) -> dict | None:
             (username,),
         ).fetchone()
         return dict(row) if row is not None else None
+
+
+def store_session(database_path: Path, token_hash: str, user_id: int, expires_at: int) -> None:
+    """Persist only a SHA-256 digest of the opaque session token."""
+    with connection(database_path) as db:
+        db.execute(
+            "INSERT INTO sessions(token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+            (token_hash, user_id, expires_at),
+        )
+
+
+def get_session_user(database_path: Path, token_hash: str, now: int) -> dict | None:
+    """Return the active session owner without exposing password hashes."""
+    with connection(database_path) as db:
+        row = db.execute(
+            "SELECT users.id, users.username, users.role FROM sessions "
+            "JOIN users ON users.id = sessions.user_id "
+            "WHERE sessions.token_hash = ? AND sessions.expires_at > ?",
+            (token_hash, now),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+
+def revoke_session(database_path: Path, token_hash: str) -> bool:
+    """Idempotently revoke one session, without affecting other devices."""
+    with connection(database_path) as db:
+        return db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,)).rowcount > 0
+
+
+def prune_expired_sessions(database_path: Path, now: int) -> int:
+    """Remove expired sessions on demand; no destructive schema changes."""
+    with connection(database_path) as db:
+        return db.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,)).rowcount
