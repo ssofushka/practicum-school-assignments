@@ -51,11 +51,12 @@ class SessionTests(unittest.TestCase):
     def test_cleanup_and_idempotent_migration(self):
         expired = sessions.issue_session(self.path, self.student["id"], now=100)
         active = sessions.issue_session(self.path, self.teacher["id"], now=200)
+        cutoff = 100 + sessions.SESSION_SECONDS
         db.initialize_database(self.path)
-        self.assertEqual(db.prune_expired_sessions(self.path, 150), 1)
-        self.assertIsNone(sessions.resolve_session(self.path, expired, now=150))
-        self.assertEqual(sessions.resolve_session(self.path, active, now=201)["id"], self.teacher["id"])
-        self.assertEqual(db.prune_expired_sessions(self.path, 150), 0)
+        self.assertEqual(db.prune_expired_sessions(self.path, cutoff), 1)
+        self.assertIsNone(sessions.resolve_session(self.path, expired, now=cutoff))
+        self.assertEqual(sessions.resolve_session(self.path, active, now=cutoff)["id"], self.teacher["id"])
+        self.assertEqual(db.prune_expired_sessions(self.path, cutoff), 0)
 
     def test_invalid_user_cannot_create_session(self):
         with self.assertRaises(sqlite3.IntegrityError):
