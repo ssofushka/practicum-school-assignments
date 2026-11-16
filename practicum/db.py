@@ -190,14 +190,20 @@ def create_user(database_path: Path, username: str, password_hash: str, role: st
     """Persist a provisioned account; never return the stored password hash."""
     if role not in ("teacher", "student"):
         raise ValueError("Unsupported user role")
-    if not isinstance(username, str) or not 3 <= len(username.strip()) <= 80:
-        raise ValueError("Username must contain 3 to 80 characters")
+    if not isinstance(username, str):
+        raise ValueError("Username must be a string")
+    normalized_username = username.strip().casefold()
+    if (
+        not 3 <= len(normalized_username) <= 80
+        or any(character.isspace() or ord(character) < 32 for character in normalized_username)
+    ):
+        raise ValueError("Username must contain 3 to 80 non-whitespace characters")
     if not isinstance(password_hash, str) or not password_hash.startswith("scrypt$"):
         raise ValueError("Expected a scrypt password hash")
     with connection(database_path) as db:
         cursor = db.execute(
             "INSERT INTO users(username, password_hash, role) VALUES (?, ?, ?)",
-            (username.strip().casefold(), password_hash, role),
+            (normalized_username, password_hash, role),
         )
         row = db.execute(
             "SELECT id, username, role, created_at FROM users WHERE id = ?",

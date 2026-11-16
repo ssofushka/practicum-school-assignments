@@ -31,7 +31,9 @@ class TeacherProvisioningTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             create_teacher_account(self.path, "DEMO_TEACHER", "another-synthetic-password")
 
-    def test_weak_password_is_rejected_before_account_creation(self):
+    def test_weak_password_and_invalid_username_are_rejected(self):
         with self.assertRaises(ValueError):
             create_teacher_account(self.path, "demo_teacher", "short")
+        with self.assertRaises(ValueError):
+            create_teacher_account(self.path, "teacher name", "synthetic-teacher-password")
         self.assertIsNone(db.get_user_credentials(self.path, "demo_teacher"))
