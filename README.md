@@ -88,43 +88,43 @@ API: `PATCH /api/assignments/{assignment_id}/submissions/{submission_id}/review`
 
 После запуска приложения выполните в корне проекта:
 
-\`\`\`bash
+```bash
 python -m practicum.provision_teacher teacher_login
-\`\`\`
+```
 
 Пароль вводится скрыто и запрашивается повторно. Команда использует тот же
-\`DATABASE_PATH\`, что и веб-приложение, и не принимает пароль аргументом командной строки.
-В Docker: \`docker compose exec web python -m practicum.provision_teacher teacher_login\`.
+`DATABASE_PATH`, что и веб-приложение, и не принимает пароль аргументом командной строки.
+В Docker: `docker compose exec web python -m practicum.provision_teacher teacher_login`.
 
 ### HTTP API
 
-- \`POST /api/auth/register\` — создать ученичью учётную запись (\`username\`, \`password\`);
+- `POST /api/auth/register` — создать ученичью учётную запись (`username`, `password`);
   пароль должен содержать не менее 8 символов. Имя пользователя нормализуется
-  через Unicode \`casefold\`, пробелы запрещены.
-- \`POST /api/auth/login\` — проверить логин и пароль. При успехе устанавливается
-  cookie \`practicum_session\`; токен не возвращается в JSON.
-- \`GET /api/auth/me\` — получить id, имя и роль текущей учётной записи.
-- \`POST /api/auth/logout\` — отозвать текущую сессию и удалить cookie.
+  через Unicode `casefold`, пробелы запрещены.
+- `POST /api/auth/login` — проверить логин и пароль. При успехе устанавливается
+  cookie `practicum_session`; токен не возвращается в JSON.
+- `GET /api/auth/me` — получить id, имя и роль текущей учётной записи.
+- `POST /api/auth/logout` — отозвать текущую сессию и удалить cookie.
 
 Пример регистрации демонстрационного ученика:
 
-\`\`\`json
+```json
 {"username":"demo_student","password":"synthetic-password-123"}
-\`\`\`
+```
 
-Cookie имеет атрибуты \`HttpOnly\`, \`SameSite=Strict\`, срок действия 12 часов и
-\`Secure\` по умолчанию. В базе хранится только SHA-256-дайджест случайного
+Cookie имеет атрибуты `HttpOnly`, `SameSite=Strict`, срок действия 12 часов и
+`Secure` по умолчанию. В базе хранится только SHA-256-дайджест случайного
 токена сессии. Ошибки входа не раскрывают, существует ли указанное имя пользователя.
-Ответы auth API помечаются \`Cache-Control: no-store\`.
+Ответы auth API помечаются `Cache-Control: no-store`.
 
 Для локального запуска по обычному HTTP на localhost можно явно задать
-\`SESSION_COOKIE_SECURE=false\`. В Docker эта настройка передаётся из \`.env\`;
-за HTTPS оставляйте значение \`true\`.
+`SESSION_COOKIE_SECURE=false`. В Docker эта настройка передаётся из `.env`;
+за HTTPS оставляйте значение `true`.
 
 ### Граница текущей реализации
 
 Защищённые маршруты преподавателя принимают сессионную cookie учётной записи
-с ролью \`teacher\`. Действующий \`X-Teacher-Key\` пока оставлен как временный
+с ролью `teacher`. Действующий `X-Teacher-Key` пока оставлен как временный
 совместимый fallback. Валидная сессия ученика не даёт доступ к маршрутам преподавателя,
 даже если в запросе передан старый код.
 
@@ -138,7 +138,7 @@ Cookie имеет атрибуты \`HttpOnly\`, \`SameSite=Strict\`, срок �
 Не используйте реальные данные школьников и не открывайте сервис в публичной сети.
 Перед сетевой эксплуатацией нужны дополнительное ограничение регистрации и попыток
 входа, проверка развёртывания за HTTPS и завершение ролевой изоляции.
- 
+
 См. [подробное описание аутентификации](docs/AUTHENTICATION.md).
 
 ## Структура
