@@ -37,8 +37,10 @@ class UserStoreTests(unittest.TestCase):
         for role in ("admin", "", "Teacher"):
             with self.assertRaises(ValueError):
                 db.create_user(self.path, "example", hash_password("test-password"), role)
-        with self.assertRaises(ValueError):
-            db.create_user(self.path, "a", hash_password("test-password"), "student")
+        for invalid_username in ("a", "student name", "   "):
+            with self.subTest(username=invalid_username):
+                with self.assertRaises(ValueError):
+                    db.create_user(self.path, invalid_username, hash_password("test-password"), "student")
         with self.assertRaises(ValueError):
             db.create_user(self.path, "student1", "plain-password", "student")
         self.assertIsNone(db.get_user_credentials(self.path, "missing"))

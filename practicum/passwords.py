@@ -1,8 +1,4 @@
-"""Password hashing primitives for future account-based authentication.
-
-This module deliberately does not enable public registration or replace the
-existing demo teacher key. It uses the Python standard library (scrypt).
-"""
+"""Password hashing primitives for account-based authentication."""
 
 import hashlib
 import hmac
@@ -14,6 +10,12 @@ R = 8
 P = 1
 SALT_BYTES = 16
 KEY_BYTES = 32
+
+# Fixed dummy digest: unknown usernames still perform one scrypt verification.
+DUMMY_PASSWORD_HASH = (
+    "scrypt$16384$8$1$8d9e7a6c5b4a39281716151413121110$"
+    "5ddb2cc7b139c6b8a62cea578fcaa0564caadcf87cb9aa3f7f52c711acda6d87"
+)
 
 
 def hash_password(password: str) -> str:
@@ -43,3 +45,10 @@ def verify_password(password: str, encoded: str) -> bool:
     except (ValueError, TypeError, OverflowError):
         return False
     return hmac.compare_digest(actual, expected)
+
+
+def verify_login_password(password: str, encoded: str | None) -> bool:
+    """Verify credentials and do equal-cost work when the username is absent."""
+    candidate = encoded if encoded is not None else DUMMY_PASSWORD_HASH
+    valid = verify_password(password, candidate)
+    return encoded is not None and valid
