@@ -197,7 +197,7 @@ def create_user(database_path: Path, username: str, password_hash: str, role: st
     with connection(database_path) as db:
         cursor = db.execute(
             "INSERT INTO users(username, password_hash, role) VALUES (?, ?, ?)",
-            (username.strip(), password_hash, role),
+            (username.strip().casefold(), password_hash, role),
         )
         row = db.execute(
             "SELECT id, username, role, created_at FROM users WHERE id = ?",
@@ -211,7 +211,7 @@ def get_user_credentials(database_path: Path, username: str) -> dict | None:
     with connection(database_path) as db:
         row = db.execute(
             "SELECT id, username, password_hash, role FROM users WHERE username = ?",
-            (username,),
+            (username.strip().casefold(),),
         ).fetchone()
         return dict(row) if row is not None else None
 

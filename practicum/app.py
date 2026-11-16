@@ -2,23 +2,25 @@
 
 import os
 import secrets
+import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-
-from fastapi import FastAPI, Header, HTTPException, Query, status
-from fastapi.responses import FileResponse, Response
-from fastapi.staticfiles import StaticFiles
 from typing import Literal
 
+from fastapi import Cookie, FastAPI, Header, HTTPException, Query, status
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from practicum import db
+from practicum import db, sessions
 from practicum.export import submissions_csv
+from practicum.passwords import hash_password, verify_login_password
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PUBLIC_DIR = BASE_DIR / "frontend"
+SESSION_COOKIE_NAME = "practicum_session"
 
 
 class AssignmentCreate(BaseModel):
@@ -72,9 +74,51 @@ class SubmissionCreate(BaseModel):
         return value.strip()
 
 
-def create_app(database_path: Path | None = None, teacher_key: str | None = None) -> FastAPI:
+class AccountRegistration(BaseModel):
+    username: str = Field(min_length=3, max_length=80)
+    password: str = Field(min_length=8, max_length=1024)
+
+    @field_validator("username")
+    @classmethod
+    def normalize_username(cls, value: str) -> str:
+        normalized = value.strip().casefold()
+        if not 3 <= len(normalized) <= 80:
+            raise ValueError("Имя пользователя должно содержать от 3 до 80 символов")
+        if any(character.isspace() or ord(character) < 32 for character in normalized):
+            raise ValueError("Имя пользователя не должно содержать пробелы")
+        return normalized
+
+
+class AccountLogin(BaseModel):
+    username: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=1, max_length=1024)
+
+    @field_validator("username")
+    @classmethod
+    def normalize_username(cls, value: str) -> str:
+        return value.strip().casefold()
+
+
+def _secure_cookie_from_environment() -> bool:
+    raw = os.getenv("SESSION_COOKIE_SECURE")
+    if raw is None:
+        return True
+    normalized = raw.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError("SESSION_COOKIE_SECURE must be a boolean value")
+
+
+def create_app(
+    database_path: Path | None = None,
+    teacher_key: str | None = None,
+    session_cookie_secure: bool | None = None,
+) -> FastAPI:
     storage = Path(database_path or os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "practicum.db")))
     secret = teacher_key if teacher_key is not None else os.getenv("TEACHER_KEY", "")
+    secure_cookie = _secure_cookie_from_environment() if session_cookie_secure is None else session_cookie_secure
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -84,12 +128,24 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
     application = FastAPI(title="Практикум", version="0.1.0", lifespan=lifespan)
     application.mount("/assets", StaticFiles(directory=str(PUBLIC_DIR)), name="assets")
 
-    def require_teacher_key(value: str | None) -> None:
-        # Without an explicitly configured key the teacher API stays disabled.
+    def current_user(session_token: str | None) -> dict | None:
+        if not session_token:
+            return None
+        return sessions.resolve_session(storage, session_token)
+
+    def require_teacher_access(teacher_code: str | None, session_token: str | None) -> None:
+        account = current_user(session_token)
+        if account is not None:
+            if account["role"] != "teacher":
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "Недостаточно прав")
+            return
+
+        # The shared demo code remains only as a migration fallback. A valid
+        # student session cannot fall back to this legacy credential.
         if not secret:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Код преподавателя не настроен")
-        if value is None or not secrets.compare_digest(value, secret):
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный код преподавателя")
+        if teacher_code is None or not secrets.compare_digest(teacher_code, secret):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Требуется вход преподавателя")
 
     @application.get("/", include_in_schema=False)
     def homepage():
@@ -98,6 +154,68 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
     @application.get("/health")
     def health():
         return {"status": "ok"}
+
+    @application.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
+    def register_student(payload: AccountRegistration, response: Response):
+        try:
+            account = db.create_user(storage, payload.username, hash_password(payload.password), "student")
+        except sqlite3.IntegrityError:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Имя пользователя уже занято") from None
+        response.headers["Cache-Control"] = "no-store"
+        return account
+
+    @application.post("/api/auth/login")
+    def login(payload: AccountLogin, response: Response):
+        credentials = db.get_user_credentials(storage, payload.username)
+        encoded_hash = credentials["password_hash"] if credentials is not None else None
+        if not verify_login_password(payload.password, encoded_hash):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверное имя пользователя или пароль")
+
+        token = sessions.issue_session(storage, credentials["id"])
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            max_age=sessions.SESSION_SECONDS,
+            path="/",
+            secure=secure_cookie,
+            httponly=True,
+            samesite="strict",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return {
+            "id": credentials["id"],
+            "username": credentials["username"],
+            "role": credentials["role"],
+        }
+
+    @application.get("/api/auth/me")
+    def auth_me(
+        response: Response,
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    ):
+        account = current_user(session_token)
+        if account is None:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Требуется вход")
+        response.headers["Cache-Control"] = "no-store"
+        return account
+
+    @application.post("/api/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+    def logout(
+        response: Response,
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    ):
+        if session_token:
+            sessions.end_session(storage, session_token)
+        response.delete_cookie(
+            key=SESSION_COOKIE_NAME,
+            path="/",
+            secure=secure_cookie,
+            httponly=True,
+            samesite="strict",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        response.status_code = status.HTTP_204_NO_CONTENT
+        return response
 
     @application.get("/api/assignments")
     def assignments(
@@ -108,23 +226,33 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
         offset: int = Query(default=0, ge=0),
         sort: Literal["newest", "oldest", "title"] = "newest",
         x_teacher_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     ):
         if include_archived:
-            require_teacher_key(x_teacher_key)
+            require_teacher_access(x_teacher_key, session_token)
         return db.list_assignments(storage, query=q, subject=subject, include_archived=include_archived,
                                    limit=limit, offset=offset, sort=sort)
 
     @application.patch("/api/assignments/{assignment_id}/archive")
-    def archive_assignment(assignment_id: int, payload: ArchiveUpdate, x_teacher_key: str | None = Header(default=None)):
-        require_teacher_key(x_teacher_key)
+    def archive_assignment(
+        assignment_id: int,
+        payload: ArchiveUpdate,
+        x_teacher_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    ):
+        require_teacher_access(x_teacher_key, session_token)
         assignment = db.set_assignment_archived(storage, assignment_id, payload.archived)
         if assignment is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
         return assignment
 
     @application.post("/api/assignments", status_code=status.HTTP_201_CREATED)
-    def create_assignment(payload: AssignmentCreate, x_teacher_key: str | None = Header(default=None)):
-        require_teacher_key(x_teacher_key)
+    def create_assignment(
+        payload: AssignmentCreate,
+        x_teacher_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    ):
+        require_teacher_access(x_teacher_key, session_token)
         return db.add_assignment(storage, payload.title, payload.subject, payload.description,
                                  payload.due_at.isoformat().replace("+00:00", "Z") if payload.due_at else None)
 
@@ -135,16 +263,25 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
         return db.add_submission(storage, assignment_id, payload.student_name, payload.answer)
 
     @application.get("/api/assignments/{assignment_id}/submissions")
-    def submissions(assignment_id: int, x_teacher_key: str | None = Header(default=None)):
-        require_teacher_key(x_teacher_key)
+    def submissions(
+        assignment_id: int,
+        x_teacher_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    ):
+        require_teacher_access(x_teacher_key, session_token)
         if not db.assignment_exists(storage, assignment_id):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
         return db.list_submissions(storage, assignment_id)
 
     @application.patch("/api/assignments/{assignment_id}/submissions/{submission_id}/review")
-    def update_submission_review(assignment_id: int, submission_id: int, payload: SubmissionReview,
-                                 x_teacher_key: str | None = Header(default=None)):
-        require_teacher_key(x_teacher_key)
+    def update_submission_review(
+        assignment_id: int,
+        submission_id: int,
+        payload: SubmissionReview,
+        x_teacher_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    ):
+        require_teacher_access(x_teacher_key, session_token)
         if payload.review_status == "revision" and not payload.teacher_comment:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
                                 "Укажите комментарий для доработки")
@@ -155,15 +292,22 @@ def create_app(database_path: Path | None = None, teacher_key: str | None = None
         return reviewed
 
     @application.get("/api/assignments/{assignment_id}/submissions.csv")
-    def export_submissions(assignment_id: int, x_teacher_key: str | None = Header(default=None)):
-        require_teacher_key(x_teacher_key)
+    def export_submissions(
+        assignment_id: int,
+        x_teacher_key: str | None = Header(default=None),
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    ):
+        require_teacher_access(x_teacher_key, session_token)
         if not db.assignment_exists(storage, assignment_id):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
         content = submissions_csv(db.list_submissions(storage, assignment_id))
         return Response(
             content=content,
             media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="submissions-{assignment_id}.csv"', "X-Content-Type-Options": "nosniff"},
+            headers={
+                "Content-Disposition": f'attachment; filename="submissions-{assignment_id}.csv"',
+                "X-Content-Type-Options": "nosniff",
+            },
         )
 
     return application
