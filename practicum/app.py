@@ -257,10 +257,36 @@ def create_app(
                                  payload.due_at.isoformat().replace("+00:00", "Z") if payload.due_at else None)
 
     @application.post("/api/assignments/{assignment_id}/submissions", status_code=status.HTTP_201_CREATED)
-    def create_submission(assignment_id: int, payload: SubmissionCreate):
+    def create_submission(
+        assignment_id: int,
+        payload: SubmissionCreate,
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    ):
+        account = current_user(session_token)
+        if account is not None and account["role"] != "student":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Отправлять решения могут только ученики")
         if not db.assignment_exists(storage, assignment_id, include_archived=False):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено или находится в архиве")
-        return db.add_submission(storage, assignment_id, payload.student_name, payload.answer)
+        # Anonymous demo submissions remain unowned; a logged-in student cannot
+        # impersonate another student by changing the submitted display name.
+        return db.add_submission(
+            storage, assignment_id,
+            account["username"] if account else payload.student_name,
+            payload.answer, account["id"] if account else None,
+        )
+
+    @application.get("/api/me/submissions")
+    def my_submissions(
+        response: Response,
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    ):
+        account = current_user(session_token)
+        if account is None:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Требуется вход")
+        if account["role"] != "student":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Доступно только ученику")
+        response.headers["Cache-Control"] = "no-store"
+        return db.list_user_submissions(storage, account["id"])
 
     @application.get("/api/assignments/{assignment_id}/submissions")
     def submissions(
