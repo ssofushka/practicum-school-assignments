@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS submissions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     assignment_id INTEGER NOT NULL REFERENCES assignments(id),
     student_name TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id),
     answer TEXT NOT NULL,
     submitted_at TEXT NOT NULL DEFAULT (datetime('now')),
     review_status TEXT NOT NULL DEFAULT 'pending' CHECK (review_status IN ('pending', 'accepted', 'revision')),
@@ -73,6 +74,9 @@ def initialize_database(database_path: Path) -> None:
             db.execute("ALTER TABLE submissions ADD COLUMN review_status TEXT NOT NULL DEFAULT 'pending'")
         if 'teacher_comment' not in submission_columns:
             db.execute("ALTER TABLE submissions ADD COLUMN teacher_comment TEXT NOT NULL DEFAULT ''")
+        if 'user_id' not in submission_columns:
+            db.execute('ALTER TABLE submissions ADD COLUMN user_id INTEGER REFERENCES users(id)')
+        db.execute('CREATE INDEX IF NOT EXISTS idx_submissions_user ON submissions(user_id)')
 
 
 def list_assignments(database_path: Path, query: str = "", subject: str = "", include_archived: bool = False,
@@ -143,14 +147,15 @@ def set_assignment_archived(database_path: Path, assignment_id: int, archived: b
         return dict(row)
 
 
-def add_submission(database_path: Path, assignment_id: int, student_name: str, answer: str) -> dict:
+def add_submission(database_path: Path, assignment_id: int, student_name: str, answer: str,
+                   user_id: int | None = None) -> dict:
     with connection(database_path) as db:
         cursor = db.execute(
-            "INSERT INTO submissions(assignment_id, student_name, answer) VALUES (?, ?, ?)",
-            (assignment_id, student_name, answer),
+            "INSERT INTO submissions(assignment_id, student_name, answer, user_id) VALUES (?, ?, ?, ?)",
+            (assignment_id, student_name, answer, user_id),
         )
         row = db.execute(
-            "SELECT id, assignment_id, student_name, answer, submitted_at, review_status, teacher_comment "
+            "SELECT id, assignment_id, student_name, user_id, answer, submitted_at, review_status, teacher_comment "
             "FROM submissions WHERE id = ?",
             (cursor.lastrowid,),
         ).fetchone()
@@ -160,7 +165,7 @@ def add_submission(database_path: Path, assignment_id: int, student_name: str, a
 def list_submissions(database_path: Path, assignment_id: int) -> list[dict]:
     with connection(database_path) as db:
         rows = db.execute(
-            "SELECT id, assignment_id, student_name, answer, submitted_at, "
+            "SELECT id, assignment_id, student_name, user_id, answer, submitted_at, "
             "review_status, teacher_comment FROM submissions WHERE assignment_id = ? ORDER BY id DESC",
             (assignment_id,),
         ).fetchall()
@@ -179,7 +184,7 @@ def review_submission(database_path: Path, assignment_id: int, submission_id: in
         if cursor.rowcount == 0:
             return None
         row = db.execute(
-            "SELECT id, assignment_id, student_name, answer, submitted_at, "
+            "SELECT id, assignment_id, student_name, user_id, answer, submitted_at, "
             "review_status, teacher_comment FROM submissions WHERE id = ?",
             (submission_id,),
         ).fetchone()
@@ -253,3 +258,14 @@ def prune_expired_sessions(database_path: Path, now: int) -> int:
     """Remove expired sessions on demand; no destructive schema changes."""
     with connection(database_path) as db:
         return db.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,)).rowcount
+
+
+def list_user_submissions(database_path: Path, user_id: int) -> list[dict]:
+    """Only rows explicitly owned by this account; legacy anonymous rows are excluded."""
+    with connection(database_path) as db:
+        rows = db.execute(
+            "SELECT id, assignment_id, student_name, user_id, answer, submitted_at, "
+            "review_status, teacher_comment FROM submissions "
+            "WHERE user_id = ? ORDER BY id DESC", (user_id,)
+        ).fetchall()
+        return [dict(row) for row in rows]
