@@ -1,19 +1,22 @@
 "use strict";
 
 const find = (id) => document.getElementById(id);
-const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "" };
+const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null };
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
     ...options,
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
   });
-  const result = await response.json();
+  const result = response.status === 204 ? null : await response.json();
   if (!response.ok) {
     const detail = Array.isArray(result.detail)
       ? result.detail.map((problem) => problem.msg).join("; ")
       : result.detail || "Не удалось выполнить запрос";
-    throw new Error(detail);
+    const error = new Error(detail);
+    error.status = response.status;
+    throw error;
   }
   return result;
 }
@@ -253,15 +256,124 @@ find("answer-form").addEventListener("submit", async (event) => {
   try {
     await request(`/api/assignments/${state.selectedAssignment.id}/submissions`, {
       method: "POST",
-      body: JSON.stringify({ student_name: find("student-name").value, answer: find("student-answer").value }),
+      body: JSON.stringify({ student_name: state.account?.role === "student" ? state.account.username : find("student-name").value, answer: find("student-answer").value }),
     });
     find("student-answer").value = "";
     find("answer-panel").classList.add("hidden");
     state.selectedAssignment = null;
     notify("Ответ успешно отправлен!");
+    if (state.account?.role === "student") loadMySubmissions().catch((error) => notify(error.message, true));
   } catch (error) { notify(error.message, true); }
   finally { button.disabled = false; }
 });
+
+
+function updateAccountUI() {
+  const signedIn = Boolean(state.account);
+  find("account-guest").classList.toggle("hidden", signedIn);
+  find("account-signed-in").classList.toggle("hidden", !signedIn);
+  find("account-toggle").textContent = signedIn ? `Аккаунт: ${state.account.username}` : "Войти или зарегистрироваться";
+  find("account-identity").textContent = signedIn
+    ? `Вы вошли как ${state.account.username} (${state.account.role === "teacher" ? "преподаватель" : "ученик"})`
+    : "";
+  find("teacher-key").required = !(signedIn && state.account.role === "teacher");
+  find("teacher-key").placeholder = signedIn && state.account.role === "teacher"
+    ? "Не нужен: вход преподавателя выполнен" : "Код из конфигурации сервиса";
+  find("student-name").required = !signedIn;
+  find("student-name").disabled = signedIn;
+  find("student-name").value = signedIn && state.account.role === "student" ? state.account.username : "";
+  document.querySelector('label[for="student-name"]').classList.toggle("hidden", signedIn);
+  find("student-name").classList.toggle("hidden", signedIn);
+  find("my-submissions").replaceChildren();
+  if (state.teacherOpen) renderAssignments();
+}
+
+async function loadMySubmissions() {
+  const area = find("my-submissions");
+  area.replaceChildren();
+  if (!state.account || state.account.role !== "student") return;
+  area.append(element("h3", "", "Мои решения и результаты"));
+  const items = await request("/api/me/submissions");
+  if (!items.length) {
+    area.append(element("p", "muted", "Вы ещё не отправляли решения из этой учётной записи."));
+    return;
+  }
+  for (const item of items) {
+    const card = element("div", "submission-item");
+    card.append(element("strong", "", item.assignment_title || `Задание №${item.assignment_id}`));
+    card.append(element("p", "", item.answer));
+    const statuses = { pending: "Не проверено", accepted: "Принято", revision: "На доработку" };
+    card.append(element("p", "muted", `Проверка: ${statuses[item.review_status] || "Не проверено"}`));
+    if (item.teacher_comment) card.append(element("p", "", `Комментарий: ${item.teacher_comment}`));
+    area.append(card);
+  }
+}
+
+async function refreshAccount() {
+  try {
+    state.account = await request("/api/auth/me");
+  } catch (error) {
+    if (error.status !== 401) notify(error.message, true);
+    state.account = null;
+  }
+  updateAccountUI();
+  if (state.account?.role === "student") {
+    loadMySubmissions().catch((error) => notify(error.message, true));
+  }
+}
+
+find("account-toggle").addEventListener("click", () => {
+  const panel = find("account-panel");
+  panel.classList.toggle("hidden");
+  const open = !panel.classList.contains("hidden");
+  find("account-toggle").setAttribute("aria-expanded", String(open));
+  if (open) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+find("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("button[type='submit']");
+  button.disabled = true;
+  try {
+    await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username: find("login-name").value, password: find("login-password").value }),
+    });
+    find("login-password").value = "";
+    await refreshAccount();
+    if (!state.account) throw new Error("Сессия не сохранена. Для локального HTTP установите SESSION_COOKIE_SECURE=false.");
+    notify("Вход выполнен");
+  } catch (error) { notify(error.message, true); }
+  finally { button.disabled = false; }
+});
+
+find("register-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("button[type='submit']");
+  button.disabled = true;
+  try {
+    await request("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ username: find("register-name").value, password: find("register-password").value }),
+    });
+    find("login-name").value = find("register-name").value;
+    find("login-password").value = "";
+    find("register-password").value = "";
+    notify("Аккаунт создан. Теперь войдите с выбранным паролем.");
+  } catch (error) { notify(error.message, true); }
+  finally { button.disabled = false; }
+});
+
+find("logout-button").addEventListener("click", async () => {
+  try {
+    await request("/api/auth/logout", { method: "POST" });
+    state.account = null;
+    updateAccountUI();
+    notify("Вы вышли из учётной записи");
+  } catch (error) { notify(error.message, true); }
+});
+
+refreshAccount();
 
 reloadAssignments().catch((error) => {
   find("assignment-list").replaceChildren(element("div", "empty-card", "Не удалось загрузить задания"));
