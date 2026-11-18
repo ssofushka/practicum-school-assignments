@@ -276,12 +276,16 @@ function updateAccountUI() {
   find("account-identity").textContent = signedIn
     ? `Вы вошли как ${state.account.username} (${state.account.role === "teacher" ? "преподаватель" : "ученик"})`
     : "";
+  find("teacher-key").required = !(signedIn && state.account.role === "teacher");
+  find("teacher-key").placeholder = signedIn && state.account.role === "teacher"
+    ? "Не нужен: вход преподавателя выполнен" : "Код из конфигурации сервиса";
   find("student-name").required = !signedIn;
   find("student-name").disabled = signedIn;
   find("student-name").value = signedIn && state.account.role === "student" ? state.account.username : "";
   document.querySelector('label[for="student-name"]').classList.toggle("hidden", signedIn);
   find("student-name").classList.toggle("hidden", signedIn);
   find("my-submissions").replaceChildren();
+  if (state.teacherOpen) renderAssignments();
 }
 
 async function loadMySubmissions() {
