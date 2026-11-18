@@ -256,7 +256,7 @@ find("answer-form").addEventListener("submit", async (event) => {
   try {
     await request(`/api/assignments/${state.selectedAssignment.id}/submissions`, {
       method: "POST",
-      body: JSON.stringify({ student_name: find("student-name").value, answer: find("student-answer").value }),
+      body: JSON.stringify({ student_name: state.account?.role === "student" ? state.account.username : find("student-name").value, answer: find("student-answer").value }),
     });
     find("student-answer").value = "";
     find("answer-panel").classList.add("hidden");
@@ -279,7 +279,7 @@ function updateAccountUI() {
   find("student-name").required = !signedIn;
   find("student-name").disabled = signedIn;
   find("student-name").value = signedIn && state.account.role === "student" ? state.account.username : "";
-  find("student-name").closest("label")?.classList.toggle("hidden", signedIn);
+  document.querySelector('label[for="student-name"]').classList.toggle("hidden", signedIn);
   find("student-name").classList.toggle("hidden", signedIn);
   find("my-submissions").replaceChildren();
 }
