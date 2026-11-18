@@ -14,6 +14,7 @@
       <span class="brand-icon">П</span><span>Практикум<span class="brand-dot">.</span></span>
     </a>
     <span class="top-note">Учиться интересно, когда есть практика</span>
+    <button type="button" id="account-toggle" class="text-button" aria-expanded="false">Войти или зарегистрироваться</button>
     <button type="button" id="teacher-toggle" class="text-button" aria-expanded="false">Для преподавателя <span aria-hidden="true">↗</span></button>
   </header>
 
@@ -36,6 +37,34 @@
     <section class="notice" aria-label="Информация о демоверсии">
       <span class="notice-symbol" aria-hidden="true">i</span>
       <p>Это учебная демоверсия. Пока используйте вымышленные имена и тестовые ответы — реальные персональные данные школьников не вводите.</p>
+    </section>
+
+    <section id="account-panel" class="account-panel hidden" aria-labelledby="account-heading">
+      <div class="section-heading"><div><div class="eyebrow">Учётная запись</div><h2 id="account-heading">Личный кабинет</h2></div></div>
+      <div id="account-guest" class="teacher-grid">
+        <form id="login-form" class="surface-card stack">
+          <h3>Вход</h3>
+          <label for="login-name">Имя пользователя</label>
+          <input id="login-name" autocomplete="username" required maxlength="80">
+          <label for="login-password">Пароль</label>
+          <input id="login-password" type="password" autocomplete="current-password" required>
+          <button class="primary-button" type="submit">Войти</button>
+        </form>
+        <form id="register-form" class="surface-card stack">
+          <h3>Регистрация ученика</h3>
+          <label for="register-name">Имя пользователя</label>
+          <input id="register-name" autocomplete="username" required minlength="3" maxlength="80">
+          <label for="register-password">Пароль (не менее 8 символов)</label>
+          <input id="register-password" type="password" autocomplete="new-password" required minlength="8">
+          <button class="primary-button" type="submit">Зарегистрироваться</button>
+          <small class="muted">Используйте только вымышленные данные. Преподаватель создаёт учётную запись локально.</small>
+        </form>
+      </div>
+      <div id="account-signed-in" class="surface-card stack hidden">
+        <p id="account-identity"></p>
+        <button id="logout-button" class="text-button" type="button">Выйти из учётной записи</button>
+        <div id="my-submissions" class="stack" aria-live="polite"></div>
+      </div>
     </section>
 
     <section id="teacher-panel" class="teacher-panel hidden" aria-labelledby="teacher-heading">
