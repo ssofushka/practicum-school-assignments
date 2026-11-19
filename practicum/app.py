@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from practicum import db, sessions
+from practicum import db, login_limits, sessions
 from practicum.export import submissions_csv
 from practicum.passwords import hash_password, verify_login_password
 
@@ -166,11 +166,20 @@ def create_app(
 
     @application.post("/api/auth/login")
     def login(payload: AccountLogin, response: Response):
+        wait = login_limits.retry_after(storage, payload.username)
+        if wait:
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                "Слишком много попыток входа. Повторите позже",
+                headers={"Retry-After": str(wait)},
+            )
         credentials = db.get_user_credentials(storage, payload.username)
         encoded_hash = credentials["password_hash"] if credentials is not None else None
         if not verify_login_password(payload.password, encoded_hash):
+            login_limits.record_failure(storage, payload.username)
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверное имя пользователя или пароль")
 
+        login_limits.clear_failures(storage, payload.username)
         token = sessions.issue_session(storage, credentials["id"])
         response.set_cookie(
             key=SESSION_COOKIE_NAME,

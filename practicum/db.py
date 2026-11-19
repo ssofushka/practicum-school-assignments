@@ -39,6 +39,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     expires_at INTEGER NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS login_attempts (
+    subject_hash TEXT PRIMARY KEY,
+    failures INTEGER NOT NULL CHECK (failures >= 1),
+    first_failure_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_submissions_assignment
 ON submissions(assignment_id);
