@@ -115,10 +115,16 @@ def create_app(
     database_path: Path | None = None,
     teacher_key: str | None = None,
     session_cookie_secure: bool | None = None,
+    registration_enabled: bool | None = None,
 ) -> FastAPI:
     storage = Path(database_path or os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "practicum.db")))
     secret = teacher_key if teacher_key is not None else os.getenv("TEACHER_KEY", "")
     secure_cookie = _secure_cookie_from_environment() if session_cookie_secure is None else session_cookie_secure
+    if registration_enabled is None:
+        registration_setting = os.getenv("STUDENT_REGISTRATION_ENABLED", "true").strip().lower()
+        if registration_setting not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+            raise ValueError("STUDENT_REGISTRATION_ENABLED must be a boolean value")
+        registration_enabled = registration_setting in {"true", "1", "yes", "on"}
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -155,8 +161,16 @@ def create_app(
     def health():
         return {"status": "ok"}
 
+    @application.get("/api/config")
+    def public_config(response: Response):
+        """Expose only public feature flags; never expose server secrets."""
+        response.headers["Cache-Control"] = "no-store"
+        return {"student_registration_enabled": registration_enabled}
+
     @application.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
     def register_student(payload: AccountRegistration, response: Response):
+        if not registration_enabled:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Самостоятельная регистрация отключена")
         try:
             account = db.create_user(storage, payload.username, hash_password(payload.password), "student")
         except sqlite3.IntegrityError:

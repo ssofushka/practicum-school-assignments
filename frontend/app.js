@@ -1,7 +1,7 @@
 "use strict";
 
 const find = (id) => document.getElementById(id);
-const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null };
+const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null, registrationEnabled: true };
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
@@ -271,8 +271,10 @@ find("answer-form").addEventListener("submit", async (event) => {
 function updateAccountUI() {
   const signedIn = Boolean(state.account);
   find("account-guest").classList.toggle("hidden", signedIn);
+  find("register-form").classList.toggle("hidden", !state.registrationEnabled);
   find("account-signed-in").classList.toggle("hidden", !signedIn);
-  find("account-toggle").textContent = signedIn ? `Аккаунт: ${state.account.username}` : "Войти или зарегистрироваться";
+  find("account-toggle").textContent = signedIn ? `Аккаунт: ${state.account.username}`
+    : (state.registrationEnabled ? "Войти или зарегистрироваться" : "Войти");
   find("account-identity").textContent = signedIn
     ? `Вы вошли как ${state.account.username} (${state.account.role === "teacher" ? "преподаватель" : "ученик"})`
     : "";
@@ -375,6 +377,10 @@ find("logout-button").addEventListener("click", async () => {
   } catch (error) { notify(error.message, true); }
 });
 
+request("/api/config").then((config) => {
+  state.registrationEnabled = Boolean(config.student_registration_enabled);
+  updateAccountUI();
+}).catch((error) => notify(error.message, true));
 refreshAccount();
 
 reloadAssignments().catch((error) => {
