@@ -301,6 +301,8 @@ async function loadMySubmissions() {
   for (const item of items) {
     const card = element("div", "submission-item");
     card.append(element("strong", "", item.assignment_title || `Задание №${item.assignment_id}`));
+    if (item.assignment_subject) card.append(element("p", "muted", `Предмет: ${item.assignment_subject}`));
+    if (item.assignment_archived) card.append(element("p", "muted", "Задание в архиве"));
     card.append(element("p", "", item.answer));
     const statuses = { pending: "Не проверено", accepted: "Принято", revision: "На доработку" };
     card.append(element("p", "muted", `Проверка: ${statuses[item.review_status] || "Не проверено"}`));

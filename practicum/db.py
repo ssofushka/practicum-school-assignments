@@ -269,8 +269,12 @@ def list_user_submissions(database_path: Path, user_id: int) -> list[dict]:
     """Only rows explicitly owned by this account; legacy anonymous rows are excluded."""
     with connection(database_path) as db:
         rows = db.execute(
-            "SELECT id, assignment_id, student_name, user_id, answer, submitted_at, "
-            "review_status, teacher_comment FROM submissions "
-            "WHERE user_id = ? ORDER BY id DESC", (user_id,)
+            "SELECT submissions.id, submissions.assignment_id, submissions.student_name, "
+            "submissions.user_id, submissions.answer, submissions.submitted_at, "
+            "submissions.review_status, submissions.teacher_comment, "
+            "assignments.title AS assignment_title, assignments.subject AS assignment_subject, "
+            "assignments.archived AS assignment_archived "
+            "FROM submissions JOIN assignments ON assignments.id = submissions.assignment_id "
+            "WHERE submissions.user_id = ? ORDER BY submissions.id DESC", (user_id,)
         ).fetchall()
         return [dict(row) for row in rows]
