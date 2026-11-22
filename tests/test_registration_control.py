@@ -22,7 +22,8 @@ class RegistrationControlTests(unittest.TestCase):
     def test_disabled_registration_does_not_create_account(self):
         with TestClient(create_app(database_path=self.database, registration_enabled=False)) as client:
             config = client.get("/api/config")
-            self.assertEqual(config.json(), {"student_registration_enabled": False})
+            self.assertEqual(config.json(), {"student_registration_enabled": False,
+                                             "anonymous_submissions_enabled": True})
             self.assertEqual(config.headers["cache-control"], "no-store")
             response = client.post("/api/auth/register", json={
                 "username": "demo_student", "password": "synthetic-password-123",
