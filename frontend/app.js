@@ -78,8 +78,8 @@ function renderAssignments() {
     const reply = element("button", "small-link", "Выполнить →");
     reply.type = "button";
     reply.addEventListener("click", () => showAnswer(assignment));
-    if (!assignment.archived) actions.append(reply);
-    else card.append(element("span", "subject-pill", "В архиве"));
+    if (!assignment.archived && state.account?.role !== "teacher") actions.append(reply);
+    if (assignment.archived) card.append(element("span", "subject-pill", "В архиве"));
 
     if (state.teacherOpen) {
       const submissions = element("button", "small-link alt", "Ответы учеников");
@@ -142,6 +142,7 @@ find("subject-filter").addEventListener("change", (event) => {
 });
 
 function showAnswer(assignment) {
+  if (state.account?.role === "teacher") return;
   state.selectedAssignment = assignment;
   find("selected-task").textContent = `${assignment.subject} · ${assignment.title}`;
   find("answer-panel").classList.remove("hidden");
@@ -270,6 +271,18 @@ find("answer-form").addEventListener("submit", async (event) => {
 
 function updateAccountUI() {
   const signedIn = Boolean(state.account);
+  if (state.account?.role === "student" && state.teacherOpen) {
+    state.teacherOpen = false;
+    find("teacher-panel").classList.add("hidden");
+    find("archive-filter-label").classList.add("hidden");
+    find("archive-filter").checked = false;
+    find("teacher-toggle").setAttribute("aria-expanded", "false");
+    reloadAssignments().catch((error) => notify(error.message, true));
+  }
+  if (state.account?.role === "teacher") {
+    state.selectedAssignment = null;
+    find("answer-panel").classList.add("hidden");
+  }
   find("account-guest").classList.toggle("hidden", signedIn);
   find("register-form").classList.toggle("hidden", !state.registrationEnabled);
   find("account-signed-in").classList.toggle("hidden", !signedIn);
@@ -287,7 +300,7 @@ function updateAccountUI() {
   document.querySelector('label[for="student-name"]').classList.toggle("hidden", signedIn);
   find("student-name").classList.toggle("hidden", signedIn);
   find("my-submissions").replaceChildren();
-  if (state.teacherOpen) renderAssignments();
+  renderAssignments();
 }
 
 async function loadMySubmissions() {
