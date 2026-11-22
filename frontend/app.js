@@ -79,7 +79,7 @@ function renderAssignments() {
     reply.type = "button";
     reply.addEventListener("click", () => showAnswer(assignment));
     if (!assignment.archived && state.account?.role !== "teacher") actions.append(reply);
-    else card.append(element("span", "subject-pill", "В архиве"));
+    if (assignment.archived) card.append(element("span", "subject-pill", "В архиве"));
 
     if (state.teacherOpen) {
       const submissions = element("button", "small-link alt", "Ответы учеников");
