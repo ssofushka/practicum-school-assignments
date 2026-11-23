@@ -116,6 +116,7 @@ def create_app(
     teacher_key: str | None = None,
     session_cookie_secure: bool | None = None,
     registration_enabled: bool | None = None,
+    anonymous_submissions_enabled: bool | None = None,
 ) -> FastAPI:
     storage = Path(database_path or os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "practicum.db")))
     secret = teacher_key if teacher_key is not None else os.getenv("TEACHER_KEY", "")
@@ -125,6 +126,12 @@ def create_app(
         if registration_setting not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
             raise ValueError("STUDENT_REGISTRATION_ENABLED must be a boolean value")
         registration_enabled = registration_setting in {"true", "1", "yes", "on"}
+
+    if anonymous_submissions_enabled is None:
+        anonymous_setting = os.getenv("ANONYMOUS_SUBMISSIONS_ENABLED", "true").strip().lower()
+        if anonymous_setting not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+            raise ValueError("ANONYMOUS_SUBMISSIONS_ENABLED must be a boolean value")
+        anonymous_submissions_enabled = anonymous_setting in {"true", "1", "yes", "on"}
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -165,7 +172,8 @@ def create_app(
     def public_config(response: Response):
         """Expose only public feature flags; never expose server secrets."""
         response.headers["Cache-Control"] = "no-store"
-        return {"student_registration_enabled": registration_enabled}
+        return {"student_registration_enabled": registration_enabled,
+                "anonymous_submissions_enabled": anonymous_submissions_enabled}
 
     @application.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
     def register_student(payload: AccountRegistration, response: Response):
@@ -286,6 +294,8 @@ def create_app(
         session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     ):
         account = current_user(session_token)
+        if account is None and not anonymous_submissions_enabled:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Для отправки решения требуется вход ученика")
         if account is not None and account["role"] != "student":
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Отправлять решения могут только ученики")
         if not db.assignment_exists(storage, assignment_id, include_archived=False):
