@@ -12,6 +12,20 @@ class RoleAwareFrontendTests(unittest.TestCase):
         self.assertIn('if (state.account?.role === "teacher") return;', SCRIPT)
         self.assertIn('state.account?.role !== "teacher") actions.append(reply)', SCRIPT)
 
+    def test_login_required_mode_offers_login_instead_of_answer_form(self):
+        self.assertIn('!state.anonymousSubmissionsEnabled && !state.account', SCRIPT)
+        self.assertIn('openAccountPanelForLogin();', SCRIPT)
+        self.assertIn('Войти, чтобы выполнить →', SCRIPT)
+        self.assertIn('find("login-name").focus()', SCRIPT)
+
+    def test_public_configuration_drives_browser_submission_mode(self):
+        self.assertIn('state.anonymousSubmissionsEnabled = Boolean(config.anonymous_submissions_enabled)', SCRIPT)
+        self.assertIn('anonymousSubmissionsEnabled: true', SCRIPT)
+
+    def test_guest_answer_form_is_closed_when_login_becomes_required(self):
+        self.assertIn('!state.anonymousSubmissionsEnabled && !signedIn', SCRIPT)
+        self.assertIn('find("answer-panel").classList.add("hidden")', SCRIPT)
+
     def test_active_teacher_assignment_not_labeled_archived(self):
         self.assertIn('if (assignment.archived) card.append(element("span", "subject-pill", "В архиве"))', SCRIPT)
 
