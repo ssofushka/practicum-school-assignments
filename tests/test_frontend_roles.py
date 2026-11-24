@@ -10,7 +10,7 @@ SCRIPT = (Path(__file__).resolve().parents[1] / "frontend" / "app.js").read_text
 class RoleAwareFrontendTests(unittest.TestCase):
     def test_teacher_cannot_open_student_answer_form(self):
         self.assertIn('if (state.account?.role === "teacher") return;', SCRIPT)
-        self.assertIn('state.account?.role !== "teacher") actions.append(reply)', SCRIPT)
+        self.assertRegex(SCRIPT, r'if \(!assignment\.archived && state\.account\?\.role !== "teacher"\) \{[^}]*actions\.append\(reply\);')
 
     def test_login_required_mode_offers_login_instead_of_answer_form(self):
         self.assertIn('!state.anonymousSubmissionsEnabled && !state.account', SCRIPT)
