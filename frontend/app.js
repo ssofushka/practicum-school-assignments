@@ -1,7 +1,7 @@
 "use strict";
 
 const find = (id) => document.getElementById(id);
-const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null, registrationEnabled: true };
+const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null, registrationEnabled: true, anonymousSubmissionsEnabled: true };
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
@@ -78,7 +78,10 @@ function renderAssignments() {
     const reply = element("button", "small-link", "Выполнить →");
     reply.type = "button";
     reply.addEventListener("click", () => showAnswer(assignment));
-    if (!assignment.archived && state.account?.role !== "teacher") actions.append(reply);
+    if (!assignment.archived && state.account?.role !== "teacher") {
+      reply.textContent = !state.anonymousSubmissionsEnabled && !state.account ? "Войти, чтобы выполнить →" : "Выполнить →";
+      actions.append(reply);
+    }
     if (assignment.archived) card.append(element("span", "subject-pill", "В архиве"));
 
     if (state.teacherOpen) {
@@ -143,6 +146,11 @@ find("subject-filter").addEventListener("change", (event) => {
 
 function showAnswer(assignment) {
   if (state.account?.role === "teacher") return;
+  if (!state.anonymousSubmissionsEnabled && !state.account) {
+    openAccountPanelForLogin();
+    notify("Чтобы отправить решение, войдите в учётную запись ученика.");
+    return;
+  }
   state.selectedAssignment = assignment;
   find("selected-task").textContent = `${assignment.subject} · ${assignment.title}`;
   find("answer-panel").classList.remove("hidden");
@@ -252,6 +260,11 @@ find("teacher-form").addEventListener("submit", async (event) => {
 find("answer-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!state.selectedAssignment) return;
+  if (!state.anonymousSubmissionsEnabled && !state.account) {
+    openAccountPanelForLogin();
+    notify("Для отправки решения требуется вход ученика.", true);
+    return;
+  }
   const button = event.currentTarget.querySelector("button[type='submit']");
   button.disabled = true;
   try {
@@ -278,6 +291,10 @@ function updateAccountUI() {
     find("archive-filter").checked = false;
     find("teacher-toggle").setAttribute("aria-expanded", "false");
     reloadAssignments().catch((error) => notify(error.message, true));
+  }
+  if (!state.anonymousSubmissionsEnabled && !signedIn) {
+    state.selectedAssignment = null;
+    find("answer-panel").classList.add("hidden");
   }
   if (state.account?.role === "teacher") {
     state.selectedAssignment = null;
@@ -339,6 +356,14 @@ async function refreshAccount() {
   }
 }
 
+function openAccountPanelForLogin() {
+  const panel = find("account-panel");
+  panel.classList.remove("hidden");
+  find("account-toggle").setAttribute("aria-expanded", "true");
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  find("login-name").focus();
+}
+
 find("account-toggle").addEventListener("click", () => {
   const panel = find("account-panel");
   panel.classList.toggle("hidden");
@@ -392,6 +417,7 @@ find("logout-button").addEventListener("click", async () => {
 
 request("/api/config").then((config) => {
   state.registrationEnabled = Boolean(config.student_registration_enabled);
+  state.anonymousSubmissionsEnabled = Boolean(config.anonymous_submissions_enabled);
   updateAccountUI();
 }).catch((error) => notify(error.message, true));
 refreshAccount();
