@@ -117,6 +117,7 @@ def create_app(
     session_cookie_secure: bool | None = None,
     registration_enabled: bool | None = None,
     anonymous_submissions_enabled: bool | None = None,
+    legacy_teacher_key_enabled: bool | None = None,
 ) -> FastAPI:
     storage = Path(database_path or os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "practicum.db")))
     secret = teacher_key if teacher_key is not None else os.getenv("TEACHER_KEY", "")
@@ -132,6 +133,12 @@ def create_app(
         if anonymous_setting not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
             raise ValueError("ANONYMOUS_SUBMISSIONS_ENABLED must be a boolean value")
         anonymous_submissions_enabled = anonymous_setting in {"true", "1", "yes", "on"}
+
+    if legacy_teacher_key_enabled is None:
+        setting = os.getenv("LEGACY_TEACHER_KEY_ENABLED", "true").strip().lower()
+        if setting not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+            raise ValueError("LEGACY_TEACHER_KEY_ENABLED must be a boolean value")
+        legacy_teacher_key_enabled = setting in {"true", "1", "yes", "on"}
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -155,6 +162,8 @@ def create_app(
 
         # The shared demo code remains only as a migration fallback. A valid
         # student session cannot fall back to this legacy credential.
+        if not legacy_teacher_key_enabled:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Требуется вход преподавателя")
         if not secret:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Код преподавателя не настроен")
         if teacher_code is None or not secrets.compare_digest(teacher_code, secret):
