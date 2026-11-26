@@ -315,7 +315,10 @@ function updateInvitationUI() {
   if (!required) invitationInput.value = "";
 }
 
+const groupPanel = mountGroupPanel(find, element, request);
+
 function updateAccountUI() {
+  groupPanel.setAccount(state.account);
   const signedIn = Boolean(state.account);
   const teacher = state.account?.role === "teacher";
   const legacyGuest = !signedIn && state.legacyTeacherKeyEnabled;
