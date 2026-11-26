@@ -17,3 +17,11 @@ jobs:
         run: python -m pip install -r requirements-dev.txt
       - name: Run tests
         run: python -m unittest discover -s tests -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check browser scripts and run group UI tests
+        run: |
+          node --check frontend/app.js
+          node --check frontend/groups.js
+          node --test tests/groups_ui.test.cjs
