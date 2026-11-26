@@ -35,6 +35,15 @@ class BrowserAuthIntegrationTests(unittest.TestCase):
             with self.subTest(route=route):
                 self.assertIn(route, self.javascript)
 
+    def test_invitation_field_follows_public_registration_policy(self):
+        self.assertIn("state.invitationRequired = Boolean(config.student_invitation_required)", self.javascript)
+        self.assertIn('invitationLabel.htmlFor = "register-invitation"', self.javascript)
+        self.assertIn('invitationInput.type = "password"', self.javascript)
+        self.assertIn("invitationInput.required = required", self.javascript)
+        self.assertIn("invitationInput.disabled = !required", self.javascript)
+        self.assertIn("if (state.invitationRequired) payload.invitation = invitationInput.value.trim()", self.javascript)
+        self.assertIn('invitationInput.value = "";', self.javascript)
+
     def test_logout_accepts_empty_204_response(self):
         self.assertIn("response.status === 204 ? null", self.javascript)
         self.assertIn('credentials: "same-origin"', self.javascript)
