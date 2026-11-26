@@ -182,7 +182,8 @@ def create_app(
         """Expose only public feature flags; never expose server secrets."""
         response.headers["Cache-Control"] = "no-store"
         return {"student_registration_enabled": registration_enabled,
-                "anonymous_submissions_enabled": anonymous_submissions_enabled}
+                "anonymous_submissions_enabled": anonymous_submissions_enabled,
+                "legacy_teacher_key_enabled": legacy_teacher_key_enabled}
 
     @application.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
     def register_student(payload: AccountRegistration, response: Response):

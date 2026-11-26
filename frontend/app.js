@@ -1,7 +1,7 @@
 "use strict";
 
 const find = (id) => document.getElementById(id);
-const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null, registrationEnabled: true, anonymousSubmissionsEnabled: true };
+const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null, registrationEnabled: true, anonymousSubmissionsEnabled: true, legacyTeacherKeyEnabled: false, teacherResultsVersion: 0 };
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
@@ -159,11 +159,13 @@ function showAnswer(assignment) {
 
 async function showSubmissions(assignment) {
   const area = find("teacher-results");
+  const version = ++state.teacherResultsVersion;
   area.replaceChildren(element("h3", "", `Ответы: ${assignment.title}`), element("p", "muted", "Загружаем..."));
   try {
     const submissions = await request(`/api/assignments/${assignment.id}/submissions`, {
       headers: { "X-Teacher-Key": find("teacher-key").value },
     });
+    if (version !== state.teacherResultsVersion || !state.teacherOpen) return;
     area.replaceChildren(element("h3", "", `Ответы: ${assignment.title}`));
     if (!submissions.length) area.append(element("p", "muted", "Пока никто не отправил решение."));
     for (const submission of submissions) {
@@ -210,12 +212,18 @@ async function showSubmissions(assignment) {
       area.append(item);
     }
   } catch (error) {
+    if (version !== state.teacherResultsVersion || !state.teacherOpen) return;
     area.replaceChildren(element("h3", "", "Ответы учеников"), element("p", "muted", error.message));
     notify(error.message, true);
   }
 }
 
 find("teacher-toggle").addEventListener("click", () => {
+  if (state.account?.role === "student") return;
+  if (!state.account && !state.legacyTeacherKeyEnabled) {
+    openAccountPanelForLogin();
+    return;
+  }
   state.teacherOpen = !state.teacherOpen;
   find("teacher-toggle").setAttribute("aria-expanded", String(state.teacherOpen));
   find("teacher-panel").classList.toggle("hidden", !state.teacherOpen);
@@ -284,7 +292,10 @@ find("answer-form").addEventListener("submit", async (event) => {
 
 function updateAccountUI() {
   const signedIn = Boolean(state.account);
-  if (state.account?.role === "student" && state.teacherOpen) {
+  const teacher = state.account?.role === "teacher";
+  const legacyGuest = !signedIn && state.legacyTeacherKeyEnabled;
+  find("teacher-toggle").classList.toggle("hidden", state.account?.role === "student");
+  if (!teacher && !legacyGuest && state.teacherOpen) {
     state.teacherOpen = false;
     find("teacher-panel").classList.add("hidden");
     find("archive-filter-label").classList.add("hidden");
@@ -308,7 +319,12 @@ function updateAccountUI() {
   find("account-identity").textContent = signedIn
     ? `Вы вошли как ${state.account.username} (${state.account.role === "teacher" ? "преподаватель" : "ученик"})`
     : "";
-  find("teacher-key").required = !(signedIn && state.account.role === "teacher");
+  find("teacher-key").required = legacyGuest;
+  find("teacher-key").classList.toggle("hidden", !legacyGuest);
+  document.querySelector('label[for="teacher-key"]').classList.toggle("hidden", !legacyGuest);
+  if (!legacyGuest) find("teacher-key").value = "";
+  state.teacherResultsVersion++;
+  find("teacher-results").replaceChildren(element("h3", "", "Ответы учеников"));
   find("teacher-key").placeholder = signedIn && state.account.role === "teacher"
     ? "Не нужен: вход преподавателя выполнен" : "Код из конфигурации сервиса";
   find("student-name").required = !signedIn;
@@ -416,6 +432,7 @@ find("logout-button").addEventListener("click", async () => {
 });
 
 request("/api/config").then((config) => {
+  state.legacyTeacherKeyEnabled = Boolean(config.legacy_teacher_key_enabled);
   state.registrationEnabled = Boolean(config.student_registration_enabled);
   state.anonymousSubmissionsEnabled = Boolean(config.anonymous_submissions_enabled);
   updateAccountUI();

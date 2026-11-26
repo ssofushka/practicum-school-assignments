@@ -30,7 +30,7 @@ class RoleAwareFrontendTests(unittest.TestCase):
         self.assertIn('if (assignment.archived) card.append(element("span", "subject-pill", "В архиве"))', SCRIPT)
 
     def test_student_login_closes_legacy_teacher_panel(self):
-        self.assertIn('state.account?.role === "student" && state.teacherOpen', SCRIPT)
+        self.assertIn('!teacher && !legacyGuest && state.teacherOpen', SCRIPT)
         self.assertIn('find("teacher-panel").classList.add("hidden")', SCRIPT)
         self.assertIn('find("archive-filter").checked = false', SCRIPT)
 
