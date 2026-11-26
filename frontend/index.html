@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#f6f8fc">
   <title>Практикум — задания для школьников</title>
   <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/groups.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -63,6 +64,33 @@
       <div id="account-signed-in" class="surface-card stack hidden">
         <p id="account-identity"></p>
         <button id="logout-button" class="text-button" type="button">Выйти из учётной записи</button>
+        <section id="groups-panel" class="stack hidden" aria-labelledby="groups-heading">
+          <div class="group-heading">
+            <h3 id="groups-heading">Мои учебные группы</h3>
+            <button id="groups-refresh" type="button" class="text-button">Обновить</button>
+          </div>
+          <p id="groups-status" class="muted" role="status" aria-live="polite"></p>
+          <div id="groups-student" class="hidden"></div>
+          <div id="groups-teacher" class="teacher-grid hidden">
+            <form id="group-create-form" class="stack group-box">
+              <label for="group-name">Название новой группы</label>
+              <input id="group-name" required minlength="2" maxlength="80" placeholder="Демо 7А">
+              <button id="group-create-button" type="submit" class="primary-button">Создать группу</button>
+            </form>
+            <div class="stack group-box">
+              <label for="group-select">Выберите группу</label>
+              <select id="group-select" disabled><option>Нет групп</option></select>
+              <form id="group-member-form" class="stack">
+                <label for="group-member-name">Логин ученика</label>
+                <input id="group-member-name" required minlength="3" maxlength="80" disabled placeholder="demo_student">
+                <button id="group-member-button" type="submit" class="primary-button" disabled>Добавить ученика</button>
+              </form>
+              <h4>Состав группы</h4>
+              <div id="group-roster" class="stack" aria-live="polite"></div>
+            </div>
+          </div>
+          <small class="muted">Используйте только демонстрационные аккаунты. Группы пока не ограничивают доступ к заданиям.</small>
+        </section>
         <div id="my-submissions" class="stack" aria-live="polite"></div>
       </div>
     </section>

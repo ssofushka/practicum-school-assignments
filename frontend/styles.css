@@ -12,3 +12,21 @@
 .account-panel #account-signed-in{max-width:760px}
 .account-panel #logout-button{align-self:flex-start}
 .account-panel #my-submissions{margin-top:10px}
+
+/* Study groups use the existing card layout and remain usable on narrow screens. */
+#groups-panel{border-top:1px solid #edf0f5;padding-top:18px}
+.group-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#groups-panel .group-heading h3{margin:0}
+#groups-status{margin:0;overflow-wrap:anywhere}
+#groups-status:empty{display:none}
+#groups-teacher{grid-template-columns:repeat(2,minmax(0,1fr))}
+.group-box{min-width:0;border:1px solid #ecedf3;border-radius:12px;padding:16px}
+.group-box h4{margin:8px 0 0;font-size:14px}
+.group-box select{font:inherit;font-size:13px;min-width:0;width:100%;padding:12px;border:1px solid #e4e6ef;border-radius:10px;background:#fbfcff;color:#263047}
+.group-box select:focus-visible{outline:2px solid #847bf0;outline-offset:2px}
+.group-member-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #edf0f5;padding-top:6px}
+.group-member-row span{min-width:0;overflow-wrap:anywhere}
+.group-member-row button{flex-shrink:0}
+#groups-panel button:disabled{opacity:.55;cursor:default;transform:none}
+.group-list{margin:0;padding-left:22px;overflow-wrap:anywhere;line-height:1.8}
+@media(max-width:650px){#groups-teacher{grid-template-columns:1fr}.group-box{padding:12px}.group-member-row{flex-wrap:wrap}}
