@@ -13,7 +13,8 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from practicum import db, invitations, login_limits, sessions
+from practicum import db, groups, invitations, login_limits, sessions
+from practicum.group_api import router_for
 from practicum.export import submissions_csv
 from practicum.passwords import hash_password, verify_login_password
 
@@ -152,6 +153,7 @@ def create_app(
     async def lifespan(application: FastAPI):
         db.initialize_database(storage)
         invitations.initialize(storage)
+        groups.initialize(storage)
         yield
 
     application = FastAPI(title="Практикум", version="0.1.0", lifespan=lifespan)
@@ -161,6 +163,8 @@ def create_app(
         if not session_token:
             return None
         return sessions.resolve_session(storage, session_token)
+
+    application.include_router(router_for(storage, current_user, SESSION_COOKIE_NAME))
 
     def require_teacher_access(teacher_code: str | None, session_token: str | None) -> None:
         account = current_user(session_token)
