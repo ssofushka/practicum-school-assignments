@@ -1,7 +1,7 @@
 "use strict";
 
 const find = (id) => document.getElementById(id);
-const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null, registrationEnabled: true, anonymousSubmissionsEnabled: true, legacyTeacherKeyEnabled: false, teacherResultsVersion: 0 };
+const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null, registrationEnabled: true, invitationRequired: false, anonymousSubmissionsEnabled: true, legacyTeacherKeyEnabled: false, teacherResultsVersion: 0 };
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
@@ -290,6 +290,31 @@ find("answer-form").addEventListener("submit", async (event) => {
 });
 
 
+// Keep the invitation in the form only; never put it in URLs or browser storage.
+const registrationForm = find("register-form");
+const registrationButton = registrationForm.querySelector("button[type='submit']");
+const invitationLabel = element("label", "hidden", "Одноразовый код приглашения");
+invitationLabel.htmlFor = "register-invitation";
+const invitationInput = element("input", "hidden");
+invitationInput.id = "register-invitation";
+invitationInput.type = "password";
+invitationInput.autocomplete = "off";
+invitationInput.maxLength = 128;
+invitationInput.disabled = true;
+registrationForm.insertBefore(invitationLabel, registrationButton);
+registrationForm.insertBefore(invitationInput, registrationButton);
+// Do not submit until the server's registration policy is known.
+registrationButton.disabled = true;
+
+function updateInvitationUI() {
+  const required = state.registrationEnabled && state.invitationRequired && !state.account;
+  invitationLabel.classList.toggle("hidden", !required);
+  invitationInput.classList.toggle("hidden", !required);
+  invitationInput.required = required;
+  invitationInput.disabled = !required;
+  if (!required) invitationInput.value = "";
+}
+
 function updateAccountUI() {
   const signedIn = Boolean(state.account);
   const teacher = state.account?.role === "teacher";
@@ -313,6 +338,7 @@ function updateAccountUI() {
   }
   find("account-guest").classList.toggle("hidden", signedIn);
   find("register-form").classList.toggle("hidden", !state.registrationEnabled);
+  updateInvitationUI();
   find("account-signed-in").classList.toggle("hidden", !signedIn);
   find("account-toggle").textContent = signedIn ? `Аккаунт: ${state.account.username}`
     : (state.registrationEnabled ? "Войти или зарегистрироваться" : "Войти");
@@ -410,13 +436,16 @@ find("register-form").addEventListener("submit", async (event) => {
   const button = event.currentTarget.querySelector("button[type='submit']");
   button.disabled = true;
   try {
+    const payload = { username: find("register-name").value, password: find("register-password").value };
+    if (state.invitationRequired) payload.invitation = invitationInput.value.trim();
     await request("/api/auth/register", {
       method: "POST",
-      body: JSON.stringify({ username: find("register-name").value, password: find("register-password").value }),
+      body: JSON.stringify(payload),
     });
     find("login-name").value = find("register-name").value;
     find("login-password").value = "";
     find("register-password").value = "";
+    invitationInput.value = "";
     notify("Аккаунт создан. Теперь войдите с выбранным паролем.");
   } catch (error) { notify(error.message, true); }
   finally { button.disabled = false; }
@@ -434,6 +463,8 @@ find("logout-button").addEventListener("click", async () => {
 request("/api/config").then((config) => {
   state.legacyTeacherKeyEnabled = Boolean(config.legacy_teacher_key_enabled);
   state.registrationEnabled = Boolean(config.student_registration_enabled);
+  state.invitationRequired = Boolean(config.student_invitation_required);
+  registrationButton.disabled = !state.registrationEnabled;
   state.anonymousSubmissionsEnabled = Boolean(config.anonymous_submissions_enabled);
   updateAccountUI();
 }).catch((error) => notify(error.message, true));
