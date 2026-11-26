@@ -152,8 +152,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         db.initialize_database(storage)
-        invitations.initialize(storage)
         groups.initialize(storage)
+        invitations.initialize(storage)
         yield
 
     application = FastAPI(title="Практикум", version="0.1.0", lifespan=lifespan)
