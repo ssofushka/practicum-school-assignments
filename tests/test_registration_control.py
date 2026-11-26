@@ -24,7 +24,8 @@ class RegistrationControlTests(unittest.TestCase):
             config = client.get("/api/config")
             self.assertEqual(config.json(), {"student_registration_enabled": False,
                                              "anonymous_submissions_enabled": True,
-                                             "legacy_teacher_key_enabled": True})
+                                             "legacy_teacher_key_enabled": True,
+                                              "student_invitation_required": False})
             self.assertEqual(config.headers["cache-control"], "no-store")
             response = client.post("/api/auth/register", json={
                 "username": "demo_student", "password": "synthetic-password-123",
@@ -55,6 +56,27 @@ class RegistrationControlTests(unittest.TestCase):
         with patch.dict(os.environ, {"STUDENT_REGISTRATION_ENABLED": "false"}):
             with TestClient(create_app(database_path=self.database)) as client:
                 self.assertFalse(client.get("/api/config").json()["student_registration_enabled"])
+
+    def test_invitation_policy_is_public_without_exposing_credentials(self):
+        with TestClient(create_app(database_path=self.database, teacher_key="synthetic-secret",
+                                   invitation_required=True)) as client:
+            config = client.get("/api/config")
+            self.assertEqual(config.status_code, 200)
+            self.assertTrue(config.json()["student_invitation_required"])
+            self.assertNotIn("synthetic-secret", config.text)
+            self.assertEqual(config.headers["cache-control"], "no-store")
+            self.assertEqual(client.post("/api/auth/register", json={
+                "username": "demo_student", "password": "synthetic-password-123",
+            }).status_code, 403)
+
+    def test_invitation_policy_environment_and_validation(self):
+        for value, expected in (("true", True), ("false", False)):
+            with self.subTest(value=value), patch.dict(os.environ, {"STUDENT_INVITATION_REQUIRED": value}):
+                with TestClient(create_app(database_path=self.database)) as client:
+                    self.assertIs(client.get("/api/config").json()["student_invitation_required"], expected)
+        with patch.dict(os.environ, {"STUDENT_INVITATION_REQUIRED": "sometimes"}):
+            with self.assertRaisesRegex(ValueError, "STUDENT_INVITATION_REQUIRED"):
+                create_app(database_path=self.database)
 
     def test_invalid_environment_flag_fails_closed(self):
         with patch.dict(os.environ, {"STUDENT_REGISTRATION_ENABLED": "sometimes"}):
