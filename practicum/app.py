@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from practicum import db, login_limits, sessions
+from practicum import db, invitations, login_limits, sessions
 from practicum.export import submissions_csv
 from practicum.passwords import hash_password, verify_login_password
 
@@ -75,6 +75,7 @@ class SubmissionCreate(BaseModel):
 
 
 class AccountRegistration(BaseModel):
+    invitation: str | None = Field(default=None, max_length=128)
     username: str = Field(min_length=3, max_length=80)
     password: str = Field(min_length=8, max_length=1024)
 
@@ -118,6 +119,7 @@ def create_app(
     registration_enabled: bool | None = None,
     anonymous_submissions_enabled: bool | None = None,
     legacy_teacher_key_enabled: bool | None = None,
+    invitation_required: bool | None = None,
 ) -> FastAPI:
     storage = Path(database_path or os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "practicum.db")))
     secret = teacher_key if teacher_key is not None else os.getenv("TEACHER_KEY", "")
@@ -140,9 +142,16 @@ def create_app(
             raise ValueError("LEGACY_TEACHER_KEY_ENABLED must be a boolean value")
         legacy_teacher_key_enabled = setting in {"true", "1", "yes", "on"}
 
+    if invitation_required is None:
+        setting = os.getenv("STUDENT_INVITATION_REQUIRED", "false").strip().lower()
+        if setting not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+            raise ValueError("STUDENT_INVITATION_REQUIRED must be a boolean value")
+        invitation_required = setting in {"true", "1", "yes", "on"}
+
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         db.initialize_database(storage)
+        invitations.initialize(storage)
         yield
 
     application = FastAPI(title="Практикум", version="0.1.0", lifespan=lifespan)
@@ -190,7 +199,14 @@ def create_app(
         if not registration_enabled:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Самостоятельная регистрация отключена")
         try:
-            account = db.create_user(storage, payload.username, hash_password(payload.password), "student")
+            if invitation_required or payload.invitation is not None:
+                if not payload.invitation:
+                    raise HTTPException(status.HTTP_403_FORBIDDEN, "Требуется приглашение")
+                account = invitations.register(storage, payload.invitation, payload.username, hash_password(payload.password))
+                if account is None:
+                    raise HTTPException(status.HTTP_403_FORBIDDEN, "Приглашение недействительно")
+            else:
+                account = db.create_user(storage, payload.username, hash_password(payload.password), "student")
         except sqlite3.IntegrityError:
             raise HTTPException(status.HTTP_409_CONFLICT, "Имя пользователя уже занято") from None
         response.headers["Cache-Control"] = "no-store"
