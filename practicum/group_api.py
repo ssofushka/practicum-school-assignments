@@ -6,7 +6,7 @@ from typing import Callable
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 
-from practicum import groups
+from practicum import groups, invitations
 
 
 class GroupCreate(BaseModel):
@@ -54,6 +54,14 @@ def router_for(database: Path, resolve_user: Callable, cookie_name: str) -> APIR
             return groups.create_group(database, user["id"], payload.name)
         except sqlite3.IntegrityError:
             raise HTTPException(409, "Группа с таким названием уже существует") from None
+
+    @router.post("/{group_id}/invitations", status_code=201)
+    def issue_invitation(group_id: int, user: dict = Depends(teacher)):
+        try:
+            token = invitations.issue(database, group_id=group_id, teacher_id=user["id"])
+        except LookupError:
+            raise HTTPException(404, "Группа не найдена") from None
+        return {"invitation": token, "expires_in": 86400}
 
     @router.get("/{group_id}/members")
     def list_members(group_id: int, user: dict = Depends(teacher)):
