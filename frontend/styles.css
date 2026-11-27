@@ -39,3 +39,18 @@
 #assignment-group-status{margin:0}
 #assignment-group-status:empty{display:none}
 #assignment-group-refresh{align-self:flex-start}
+
+/* Progress report: readable summary and horizontally scrollable tables on mobile. */
+#group-progress-panel{min-width:0}
+#group-progress-panel h4,#group-progress-panel h5{margin:0}
+#group-progress-status:empty{display:none}
+.progress-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.progress-metric{display:grid;gap:4px;border:1px solid rgba(127,127,127,.24);border-radius:12px;padding:12px;min-width:0}
+.progress-metric strong{font-size:1.45rem;font-variant-numeric:tabular-nums}
+.progress-metric small{overflow-wrap:anywhere}
+.progress-table-wrap{max-width:100%;overflow-x:auto}
+.progress-table{width:100%;border-collapse:collapse;font-size:.875rem}
+.progress-table th,.progress-table td{padding:9px 10px;text-align:left;border-bottom:1px solid rgba(127,127,127,.24)}
+.progress-table td{text-align:right;font-variant-numeric:tabular-nums}
+.progress-table th[scope=row]{min-width:120px;overflow-wrap:anywhere;max-width:260px}
+#group-progress-export{align-self:flex-start;text-decoration:underline}
