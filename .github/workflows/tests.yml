@@ -24,4 +24,5 @@ jobs:
         run: |
           node --check frontend/app.js
           node --check frontend/groups.js
-          node --test tests/groups_ui.test.cjs
+          node --check frontend/assignment-form.js
+          node --test tests/*.test.cjs
