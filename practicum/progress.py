@@ -21,11 +21,9 @@ def _past_due(value: str | None, now: datetime) -> bool:
 
 
 def _record(counts: dict, status: str, overdue: bool) -> None:
-    if status == "missing":
-        counts["overdue_missing"] += int(overdue)
-    else:
-        counts["missing"] -= 1
-        counts[status] += 1
+    counts["missing"] -= 1
+    counts["overdue_missing"] -= int(overdue)
+    counts[status] += 1
 
 
 def summarize(snapshot: dict, now: datetime) -> dict:
@@ -33,17 +31,24 @@ def summarize(snapshot: dict, now: datetime) -> dict:
         raise ValueError("Report time must include a timezone")
     members = snapshot["members"]
     assignments = snapshot["assignments"]
-    latest = {(row["user_id"], row["assignment_id"]): row["review_status"]
-              for row in snapshot["latest"]}
     overdue = {a["id"]: _past_due(a["due_at"], now) for a in assignments}
-    students = [{**member, **_counts(len(assignments))} for member in members]
-    tasks = [{**assignment, **_counts(len(members))} for assignment in assignments]
+    past_due_count = sum(overdue.values())
+    students = [{**member, **_counts(len(assignments)), "overdue_missing": past_due_count}
+                for member in members]
+    tasks = [{**assignment, **_counts(len(members)),
+              "overdue_missing": len(members) if overdue[assignment["id"]] else 0}
+             for assignment in assignments]
     total = _counts(len(members) * len(assignments))
-    for student in students:
-        for task in tasks:
-            status = latest.get((student["id"], task["id"]), "missing")
-            for counts in (student, task, total):
-                _record(counts, status, overdue[task["id"]])
+    total["overdue_missing"] = len(members) * past_due_count
+    student_by_id = {student["id"]: student for student in students}
+    task_by_id = {task["id"]: task for task in tasks}
+    # Start with all expected submissions missing; process only existing latest
+    # attempts. This avoids materializing or scanning a student × task matrix.
+    for row in snapshot["latest"]:
+        student = student_by_id[row["user_id"]]
+        task = task_by_id[row["assignment_id"]]
+        for counts in (student, task, total):
+            _record(counts, row["review_status"], overdue[task["id"]])
     return {
         "group": snapshot["group"],
         "generated_at": now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
