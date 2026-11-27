@@ -6,7 +6,9 @@ from typing import Callable
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 
-from practicum import groups, invitations
+from practicum import groups, invitations, progress
+from practicum.export import group_progress_csv
+from practicum.progress_models import GroupProgress
 
 
 class GroupCreate(BaseModel):
@@ -62,6 +64,28 @@ def router_for(database: Path, resolve_user: Callable, cookie_name: str) -> APIR
         except LookupError:
             raise HTTPException(404, "Группа не найдена") from None
         return {"invitation": token, "expires_in": 86400}
+
+    def report_for(group_id: int, user: dict) -> dict:
+        result = progress.group_report(database, user["id"], group_id)
+        if result is None:
+            raise HTTPException(404, "Группа не найдена")
+        return result
+
+    @router.get("/{group_id}/progress", response_model=GroupProgress)
+    def group_progress(group_id: int, user: dict = Depends(teacher)):
+        return report_for(group_id, user)
+
+    @router.get("/{group_id}/progress.csv")
+    def export_progress(group_id: int, user: dict = Depends(teacher)):
+        return Response(
+            content=group_progress_csv(report_for(group_id, user)),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="group-{group_id}-progress.csv"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @router.get("/{group_id}/members")
     def list_members(group_id: int, user: dict = Depends(teacher)):
