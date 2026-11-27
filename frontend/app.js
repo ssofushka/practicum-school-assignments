@@ -245,6 +245,7 @@ find("close-answer").addEventListener("click", () => {
 
 find("teacher-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const version = state.accountVersion;
   const button = event.currentTarget.querySelector("button[type='submit']");
   button.disabled = true;
   try {
@@ -256,8 +257,11 @@ find("teacher-form").addEventListener("submit", async (event) => {
         subject: find("new-subject").value,
         description: find("new-description").value,
         due_at: find("new-due-at").value ? new Date(find("new-due-at").value).toISOString() : null,
+        group_ids: audienceForm.payload(),
       }),
     });
+    if (version !== state.accountVersion) return;
+    audienceForm.reset();
     find("new-title").value = "";
     find("new-subject").value = "";
     find("new-description").value = "";
@@ -319,6 +323,7 @@ function updateInvitationUI() {
 }
 
 const groupPanel = mountGroupPanel(find, element, request);
+const audienceForm = mountAudienceForm(find, element, request);
 
 function updateAccountUI() {
   const key = state.account ? `${state.account.role}:${state.account.id}` : null;
@@ -337,12 +342,14 @@ function updateAccountUI() {
     find("answer-panel").classList.add("hidden");
     find("selected-task").textContent = "";
     find("student-answer").value = "";
+    for (const id of ["new-title", "new-subject", "new-description", "new-due-at"]) find(id).value = "";
     find("my-submissions").replaceChildren();
     find("subject-filter").replaceChildren(element("option", "", "Все предметы"));
     find("subject-filter").firstChild.value = "";
     state.subject = "";
   }
   groupPanel.setAccount(state.account);
+  audienceForm.setAccount(state.account);
   const signedIn = Boolean(state.account);
   const teacher = state.account?.role === "teacher";
   const legacyGuest = !signedIn && state.legacyTeacherKeyEnabled;
