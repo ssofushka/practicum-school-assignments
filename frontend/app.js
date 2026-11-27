@@ -1,7 +1,7 @@
 "use strict";
 
 const find = (id) => document.getElementById(id);
-const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null, registrationEnabled: true, invitationRequired: false, anonymousSubmissionsEnabled: true, legacyTeacherKeyEnabled: false, teacherResultsVersion: 0, assignmentsVersion: 0, accountVersion: 0, accountKey: undefined };
+const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null, registrationEnabled: true, invitationRequired: false, anonymousSubmissionsEnabled: true, legacyTeacherKeyEnabled: false, teacherResultsVersion: 0, assignmentsVersion: 0, accountVersion: 0, accountKey: undefined, accountReady: false };
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
@@ -327,7 +327,7 @@ const audienceForm = mountAudienceForm(find, element, request);
 
 function updateAccountUI() {
   const key = state.account ? `${state.account.role}:${state.account.id}` : null;
-  const changed = key !== state.accountKey;
+  const changed = state.accountReady && key !== state.accountKey;
   if (changed) {
     state.accountKey = key;
     state.accountVersion++;
@@ -347,6 +347,8 @@ function updateAccountUI() {
     find("subject-filter").replaceChildren(element("option", "", "Все предметы"));
     find("subject-filter").firstChild.value = "";
     state.subject = "";
+    state.search = "";
+    find("task-search").value = "";
   }
   groupPanel.setAccount(state.account);
   audienceForm.setAccount(state.account);
@@ -428,6 +430,7 @@ async function refreshAccount() {
     if (error.status !== 401) notify(error.message, true);
     state.account = null;
   }
+  state.accountReady = true;
   updateAccountUI();
   if (state.account?.role === "student") {
     loadMySubmissions().catch((error) => notify(error.message, true));
