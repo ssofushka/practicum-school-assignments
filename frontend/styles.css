@@ -30,3 +30,12 @@
 #groups-panel button:disabled{opacity:.55;cursor:default;transform:none}
 .group-list{margin:0;padding-left:22px;overflow-wrap:anywhere;line-height:1.8}
 @media(max-width:650px){#groups-teacher{grid-template-columns:1fr}.group-box{padding:12px}.group-member-row{flex-wrap:wrap}}
+
+/* Explicit audience controls, including touch-friendly checkbox rows. */
+#assignment-audience{margin:4px 0;min-inline-size:0}
+#assignment-audience legend{font-size:13px;font-weight:800;padding:0 6px}
+#assignment-audience .audience-option{display:flex;align-items:center;gap:10px;min-height:34px;overflow-wrap:anywhere}
+#assignment-audience input[type=checkbox]{width:18px;height:18px;flex-shrink:0;accent-color:#6256e8}
+#assignment-group-status{margin:0}
+#assignment-group-status:empty{display:none}
+#assignment-group-refresh{align-self:flex-start}
