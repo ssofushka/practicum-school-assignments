@@ -99,3 +99,36 @@ test("busy requests cannot be duplicated and errors permit retry", async () => {
   assert.equal(view().busy, false);
   assert.equal(count, 2);
 });
+
+test("invitation is scoped to selected group and cleared on refresh", async () => {
+  const calls = [];
+  const { controller, view } = fixture(async (path, options) => {
+    calls.push([path, options?.method]);
+    if (path === "/api/groups") return [group];
+    if (path.endsWith("/invitations")) return { invitation: "synthetic-code", expires_in: 86400 };
+    return [];
+  });
+  await controller.setAccount(teacher);
+  assert.equal(await controller.invite(), true);
+  assert.deepEqual(calls.at(-1), ["/api/groups/7/invitations", "POST"]);
+  assert.equal(view().invitation.invitation, "synthetic-code");
+  await controller.refresh();
+  assert.equal(view().invitation, null);
+  await controller.setAccount(student);
+  assert.equal(await controller.invite(), false);
+});
+
+test("late invitation response cannot leak across account changes", async () => {
+  let finish;
+  const { controller, view } = fixture(async (path) => {
+    if (path === "/api/groups") return [group];
+    if (path.endsWith("/invitations")) return new Promise(resolve => { finish = resolve; });
+    return [];
+  });
+  await controller.setAccount(teacher);
+  const pending = controller.invite();
+  await controller.setAccount(null);
+  finish({ invitation: "synthetic-code", expires_in: 86400 });
+  assert.equal(await pending, false);
+  assert.equal(view().invitation, null);
+});

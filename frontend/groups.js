@@ -4,7 +4,7 @@
 function createGroupController(request, render) {
   let accountKey = null;
   let generation = 0;
-  let state = { role: null, groups: [], selected: null, members: [], busy: false, error: "" };
+  let state = { role: null, groups: [], selected: null, members: [], invitation: null, busy: false, error: "" };
   const publish = () => render({ ...state });
 
   async function run(action) {
@@ -13,6 +13,7 @@ function createGroupController(request, render) {
     const active = () => version === generation;
     state.busy = true;
     state.error = "";
+    state.invitation = null;
     publish();
     try {
       await action(active);
@@ -52,7 +53,7 @@ function createGroupController(request, render) {
       if (key === accountKey) return Promise.resolve(false);
       accountKey = key;
       generation++;
-      state = { role, groups: [], selected: null, members: [], busy: false, error: "" };
+      state = { role, groups: [], selected: null, members: [], invitation: null, busy: false, error: "" };
       publish();
       return role ? run(loadGroups) : Promise.resolve(true);
     },
@@ -79,6 +80,14 @@ function createGroupController(request, render) {
       return run(async (active) => {
         await request(`/api/groups/${id}/members`, { method: "POST", body: JSON.stringify({ username }) });
         if (active()) await loadMembers(active, id);
+      });
+    },
+    invite() {
+      if (state.role !== "teacher" || state.selected === null) return Promise.resolve(false);
+      const id = state.selected;
+      return run(async (active) => {
+        const result = await request(`/api/groups/${id}/invitations`, { method: "POST" });
+        if (active()) state.invitation = result;
       });
     },
     remove(studentId) {
@@ -132,6 +141,9 @@ function mountGroupPanel(find, element, request) {
         studentList.append(list);
       }
     }
+    find("group-invite-button").disabled = view.busy || view.role !== "teacher" || view.selected === null;
+    find("group-invitation-code").textContent = view.invitation ? view.invitation.invitation : "";
+    find("group-invitation-result").classList.toggle("hidden", !view.invitation);
     roster.replaceChildren();
     if (view.role !== "teacher" || view.selected === null) return;
     if (!view.members.length && !view.busy && !view.error) roster.append(element("p", "muted", "В группе пока нет учеников."));
@@ -147,6 +159,7 @@ function mountGroupPanel(find, element, request) {
       roster.append(row);
     }
   });
+  find("group-invite-button").addEventListener("click", () => controller.invite());
   find("groups-refresh").addEventListener("click", () => controller.refresh());
   select.addEventListener("change", () => controller.select(Number(select.value)));
   createForm.addEventListener("submit", async (event) => {

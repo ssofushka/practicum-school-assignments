@@ -85,6 +85,11 @@
                 <input id="group-member-name" required minlength="3" maxlength="80" disabled placeholder="demo_student">
                 <button id="group-member-button" type="submit" class="primary-button" disabled>Добавить ученика</button>
               </form>
+              <button id="group-invite-button" type="button" class="text-button" disabled>Создать приглашение</button>
+              <div id="group-invitation-result" class="stack hidden" role="status">
+                <small>Одноразовый код действует 24 часа. Передайте его только приглашённому ученику.</small>
+                <code id="group-invitation-code" style="overflow-wrap:anywhere"></code>
+              </div>
               <h4>Состав группы</h4>
               <div id="group-roster" class="stack" aria-live="polite"></div>
             </div>
