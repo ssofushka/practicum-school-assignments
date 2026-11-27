@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/groups.js" defer></script>
   <script src="/assets/assignment-form.js" defer></script>
+  <script src="/assets/progress.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -95,6 +96,16 @@
               <div id="group-roster" class="stack" aria-live="polite"></div>
             </div>
           </div>
+          <section id="group-progress-panel" class="group-box stack hidden" aria-labelledby="group-progress-heading">
+            <div class="group-heading">
+              <h4 id="group-progress-heading">Выполнение заданий выбранной группы</h4>
+              <button id="group-progress-load" type="button" class="text-button" disabled>Сформировать отчёт</button>
+            </div>
+            <p class="muted">Только активные задания группы и текущие ученики. Учитывается последняя отправка.</p>
+            <p id="group-progress-status" class="muted" role="status"></p>
+            <div id="group-progress-content" class="stack"></div>
+            <a id="group-progress-export" class="text-button hidden" download>Скачать CSV по ученикам</a>
+          </section>
           <small class="muted">Используйте только демонстрационные аккаунты. Преподаватель может назначать новые задания выбранным группам.</small>
         </section>
         <div id="my-submissions" class="stack" aria-live="polite"></div>
