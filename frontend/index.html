@@ -7,6 +7,7 @@
   <title>Практикум — задания для школьников</title>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/groups.js" defer></script>
+  <script src="/assets/assignment-form.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -94,7 +95,7 @@
               <div id="group-roster" class="stack" aria-live="polite"></div>
             </div>
           </div>
-          <small class="muted">Используйте только демонстрационные аккаунты. Группы пока не ограничивают доступ к заданиям.</small>
+          <small class="muted">Используйте только демонстрационные аккаунты. Преподаватель может назначать новые задания выбранным группам.</small>
         </section>
         <div id="my-submissions" class="stack" aria-live="polite"></div>
       </div>
@@ -116,6 +117,16 @@
           <label for="new-due-at">Срок сдачи (необязательно)</label>
           <input id="new-due-at" type="datetime-local">
           <small class="muted">Время указывается в вашем часовом поясе. После срока ответы пока принимаются.</small>
+          <fieldset id="assignment-audience" class="group-box stack hidden">
+            <legend>Кому доступно задание</legend>
+            <label class="audience-option"><input type="checkbox" id="assignment-group-mode"> Только выбранным группам</label>
+            <div id="assignment-group-options" class="stack hidden">
+              <button id="assignment-group-refresh" type="button" class="text-button">Обновить группы</button>
+              <p id="assignment-group-status" class="muted" role="status"></p>
+              <div id="assignment-group-list" class="stack"></div>
+            </div>
+            <small class="muted">Без выбора режима задание доступно всем. После публикации область назначения изменить нельзя.</small>
+          </fieldset>
           <button class="primary-button" type="submit">Опубликовать задание <span aria-hidden="true">→</span></button>
         </form>
         <aside id="teacher-results" class="surface-card results-card" aria-live="polite"><h3>Ответы учеников</h3><p class="muted">После публикации задания нажми «Ответы» в его карточке, чтобы посмотреть отправленные решения.</p></aside>

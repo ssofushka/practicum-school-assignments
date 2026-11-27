@@ -6,14 +6,14 @@ import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Cookie, FastAPI, Header, HTTPException, Query, status
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from practicum import db, groups, invitations, login_limits, sessions
+from practicum import assignment_audiences, db, groups, invitations, login_limits, sessions
 from practicum.group_api import router_for
 from practicum.export import submissions_csv
 from practicum.passwords import hash_password, verify_login_password
@@ -29,6 +29,7 @@ class AssignmentCreate(BaseModel):
     subject: str = Field(min_length=2, max_length=60)
     description: str = Field(min_length=10, max_length=5000)
     due_at: datetime | None = None
+    group_ids: list[Annotated[int, Field(strict=True, gt=0)]] = Field(default_factory=list, max_length=50)
 
     @field_validator("title", "subject", "description", mode="before")
     @classmethod
@@ -153,6 +154,7 @@ def create_app(
     async def lifespan(application: FastAPI):
         db.initialize_database(storage)
         groups.initialize(storage)
+        assignment_audiences.initialize(storage)
         invitations.initialize(storage)
         yield
 
@@ -181,6 +183,11 @@ def create_app(
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Код преподавателя не настроен")
         if teacher_code is None or not secrets.compare_digest(teacher_code, secret):
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Требуется вход преподавателя")
+
+    def require_assignment_management(assignment_id: int, teacher_code: str | None, session_token: str | None) -> None:
+        require_teacher_access(teacher_code, session_token)
+        if not assignment_audiences.can_manage(storage, assignment_id, current_user(session_token)):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
 
     @application.get("/", include_in_schema=False)
     def homepage():
@@ -281,6 +288,7 @@ def create_app(
 
     @application.get("/api/assignments")
     def assignments(
+        response: Response,
         q: str = Query(default="", max_length=120),
         subject: str = Query(default="", max_length=60),
         include_archived: bool = False,
@@ -292,8 +300,10 @@ def create_app(
     ):
         if include_archived:
             require_teacher_access(x_teacher_key, session_token)
+        response.headers["Cache-Control"] = "no-store"
+        visible = assignment_audiences.visible_ids(storage, current_user(session_token))
         return db.list_assignments(storage, query=q, subject=subject, include_archived=include_archived,
-                                   limit=limit, offset=offset, sort=sort)
+                                   limit=limit, offset=offset, sort=sort, visible_ids=visible)
 
     @application.patch("/api/assignments/{assignment_id}/archive")
     def archive_assignment(
@@ -302,7 +312,7 @@ def create_app(
         x_teacher_key: str | None = Header(default=None),
         session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     ):
-        require_teacher_access(x_teacher_key, session_token)
+        require_assignment_management(assignment_id, x_teacher_key, session_token)
         assignment = db.set_assignment_archived(storage, assignment_id, payload.archived)
         if assignment is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
@@ -315,8 +325,17 @@ def create_app(
         session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     ):
         require_teacher_access(x_teacher_key, session_token)
-        return db.add_assignment(storage, payload.title, payload.subject, payload.description,
-                                 payload.due_at.isoformat().replace("+00:00", "Z") if payload.due_at else None)
+        due_at = payload.due_at.isoformat().replace("+00:00", "Z") if payload.due_at else None
+        if payload.group_ids:
+            account = current_user(session_token)
+            if account is None:
+                raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Для назначения группам требуется персональный вход")
+            assignment = assignment_audiences.create(storage, account["id"], payload.group_ids,
+                                                      payload.title, payload.subject, payload.description, due_at)
+            if assignment is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Группа не найдена")
+            return assignment
+        return db.add_assignment(storage, payload.title, payload.subject, payload.description, due_at)
 
     @application.post("/api/assignments/{assignment_id}/submissions", status_code=status.HTTP_201_CREATED)
     def create_submission(
@@ -329,15 +348,10 @@ def create_app(
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Для отправки решения требуется вход ученика")
         if account is not None and account["role"] != "student":
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Отправлять решения могут только ученики")
-        if not db.assignment_exists(storage, assignment_id, include_archived=False):
+        submission = assignment_audiences.submit(storage, assignment_id, account, payload.student_name, payload.answer)
+        if submission is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено или находится в архиве")
-        # Anonymous demo submissions remain unowned; a logged-in student cannot
-        # impersonate another student by changing the submitted display name.
-        return db.add_submission(
-            storage, assignment_id,
-            account["username"] if account else payload.student_name,
-            payload.answer, account["id"] if account else None,
-        )
+        return submission
 
     @application.get("/api/me/submissions")
     def my_submissions(
@@ -354,13 +368,13 @@ def create_app(
 
     @application.get("/api/assignments/{assignment_id}/submissions")
     def submissions(
+        response: Response,
         assignment_id: int,
         x_teacher_key: str | None = Header(default=None),
         session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     ):
-        require_teacher_access(x_teacher_key, session_token)
-        if not db.assignment_exists(storage, assignment_id):
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
+        require_assignment_management(assignment_id, x_teacher_key, session_token)
+        response.headers["Cache-Control"] = "no-store"
         return db.list_submissions(storage, assignment_id)
 
     @application.patch("/api/assignments/{assignment_id}/submissions/{submission_id}/review")
@@ -371,7 +385,7 @@ def create_app(
         x_teacher_key: str | None = Header(default=None),
         session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     ):
-        require_teacher_access(x_teacher_key, session_token)
+        require_assignment_management(assignment_id, x_teacher_key, session_token)
         if payload.review_status == "revision" and not payload.teacher_comment:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
                                 "Укажите комментарий для доработки")
@@ -387,9 +401,7 @@ def create_app(
         x_teacher_key: str | None = Header(default=None),
         session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     ):
-        require_teacher_access(x_teacher_key, session_token)
-        if not db.assignment_exists(storage, assignment_id):
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Задание не найдено")
+        require_assignment_management(assignment_id, x_teacher_key, session_token)
         content = submissions_csv(db.list_submissions(storage, assignment_id))
         return Response(
             content=content,
@@ -397,6 +409,7 @@ def create_app(
             headers={
                 "Content-Disposition": f'attachment; filename="submissions-{assignment_id}.csv"',
                 "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
             },
         )
 

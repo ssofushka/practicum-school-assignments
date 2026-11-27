@@ -1,7 +1,7 @@
 "use strict";
 
 const find = (id) => document.getElementById(id);
-const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null, registrationEnabled: true, invitationRequired: false, anonymousSubmissionsEnabled: true, legacyTeacherKeyEnabled: false, teacherResultsVersion: 0 };
+const state = { assignments: [], selectedAssignment: null, teacherOpen: false, search: "", subject: "", account: null, registrationEnabled: true, invitationRequired: false, anonymousSubmissionsEnabled: true, legacyTeacherKeyEnabled: false, teacherResultsVersion: 0, assignmentsVersion: 0, accountVersion: 0, accountKey: undefined, accountReady: false };
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
@@ -102,8 +102,11 @@ function renderAssignments() {
 
 async function reloadAssignments() {
   const includeArchived = state.teacherOpen && find("archive-filter").checked;
-  state.assignments = await request(includeArchived ? "/api/assignments?include_archived=true" : "/api/assignments",
+  const version = ++state.assignmentsVersion;
+  const items = await request(includeArchived ? "/api/assignments?include_archived=true" : "/api/assignments",
     includeArchived ? { headers: { "X-Teacher-Key": find("teacher-key").value } } : {});
+  if (version !== state.assignmentsVersion) return;
+  state.assignments = items;
   const select = find("subject-filter");
   const subjects = [...new Set(state.assignments.map((assignment) => assignment.subject))].sort((a, b) => a.localeCompare(b, "ru"));
   select.replaceChildren(element("option", "", "Все предметы"));
@@ -242,6 +245,7 @@ find("close-answer").addEventListener("click", () => {
 
 find("teacher-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const version = state.accountVersion;
   const button = event.currentTarget.querySelector("button[type='submit']");
   button.disabled = true;
   try {
@@ -253,8 +257,11 @@ find("teacher-form").addEventListener("submit", async (event) => {
         subject: find("new-subject").value,
         description: find("new-description").value,
         due_at: find("new-due-at").value ? new Date(find("new-due-at").value).toISOString() : null,
+        group_ids: audienceForm.payload(),
       }),
     });
+    if (version !== state.accountVersion) return;
+    audienceForm.reset();
     find("new-title").value = "";
     find("new-subject").value = "";
     find("new-description").value = "";
@@ -316,9 +323,35 @@ function updateInvitationUI() {
 }
 
 const groupPanel = mountGroupPanel(find, element, request);
+const audienceForm = mountAudienceForm(find, element, request);
 
 function updateAccountUI() {
+  const key = state.account ? `${state.account.role}:${state.account.id}` : null;
+  const changed = state.accountReady && key !== state.accountKey;
+  if (changed) {
+    state.accountKey = key;
+    state.accountVersion++;
+    state.assignmentsVersion++;
+    state.assignments = [];
+    state.selectedAssignment = null;
+    state.teacherOpen = false;
+    find("teacher-panel").classList.add("hidden");
+    find("teacher-toggle").setAttribute("aria-expanded", "false");
+    find("archive-filter-label").classList.add("hidden");
+    find("archive-filter").checked = false;
+    find("answer-panel").classList.add("hidden");
+    find("selected-task").textContent = "";
+    find("student-answer").value = "";
+    for (const id of ["new-title", "new-subject", "new-description", "new-due-at"]) find(id).value = "";
+    find("my-submissions").replaceChildren();
+    find("subject-filter").replaceChildren(element("option", "", "Все предметы"));
+    find("subject-filter").firstChild.value = "";
+    state.subject = "";
+    state.search = "";
+    find("task-search").value = "";
+  }
   groupPanel.setAccount(state.account);
+  audienceForm.setAccount(state.account);
   const signedIn = Boolean(state.account);
   const teacher = state.account?.role === "teacher";
   const legacyGuest = !signedIn && state.legacyTeacherKeyEnabled;
@@ -361,8 +394,8 @@ function updateAccountUI() {
   find("student-name").value = signedIn && state.account.role === "student" ? state.account.username : "";
   document.querySelector('label[for="student-name"]').classList.toggle("hidden", signedIn);
   find("student-name").classList.toggle("hidden", signedIn);
-  find("my-submissions").replaceChildren();
   renderAssignments();
+  if (changed) reloadAssignments().catch((error) => notify(error.message, true));
 }
 
 async function loadMySubmissions() {
@@ -370,7 +403,9 @@ async function loadMySubmissions() {
   area.replaceChildren();
   if (!state.account || state.account.role !== "student") return;
   area.append(element("h3", "", "Мои решения и результаты"));
+  const version = state.accountVersion;
   const items = await request("/api/me/submissions");
+  if (version !== state.accountVersion) return;
   if (!items.length) {
     area.append(element("p", "muted", "Вы ещё не отправляли решения из этой учётной записи."));
     return;
@@ -395,6 +430,7 @@ async function refreshAccount() {
     if (error.status !== 401) notify(error.message, true);
     state.account = null;
   }
+  state.accountReady = true;
   updateAccountUI();
   if (state.account?.role === "student") {
     loadMySubmissions().catch((error) => notify(error.message, true));
@@ -472,9 +508,3 @@ request("/api/config").then((config) => {
   updateAccountUI();
 }).catch((error) => notify(error.message, true));
 refreshAccount();
-
-reloadAssignments().catch((error) => {
-  find("assignment-list").replaceChildren(element("div", "empty-card", "Не удалось загрузить задания"));
-  find("task-counter").textContent = "Ошибка загрузки";
-  notify(error.message, true);
-});

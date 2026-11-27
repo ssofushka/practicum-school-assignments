@@ -85,7 +85,8 @@ def initialize_database(database_path: Path) -> None:
 
 
 def list_assignments(database_path: Path, query: str = "", subject: str = "", include_archived: bool = False,
-                     limit: int | None = None, offset: int = 0, sort: str = "newest") -> list[dict]:
+                     limit: int | None = None, offset: int = 0, sort: str = "newest",
+                     visible_ids: set[int] | None = None) -> list[dict]:
     with connection(database_path) as db:
         rows = db.execute(
             "SELECT id, title, subject, description, created_at, archived, due_at "
@@ -99,7 +100,8 @@ def list_assignments(database_path: Path, query: str = "", subject: str = "", in
     normalized_subject = subject.strip().casefold()
     filtered = [
         item for item in assignments
-        if (include_archived or not item["archived"])
+        if (visible_ids is None or item["id"] in visible_ids)
+        and (include_archived or not item["archived"])
         and (not normalized_subject or item["subject"].casefold() == normalized_subject)
         and (
             not normalized_query
@@ -118,15 +120,20 @@ def list_assignments(database_path: Path, query: str = "", subject: str = "", in
 
 def add_assignment(database_path: Path, title: str, subject: str, description: str, due_at: str | None = None) -> dict:
     with connection(database_path) as db:
-        cursor = db.execute(
-            "INSERT INTO assignments(title, subject, description, due_at) VALUES (?, ?, ?, ?)",
-            (title, subject, description, due_at),
-        )
-        row = db.execute(
-            "SELECT id, title, subject, description, created_at, archived, due_at FROM assignments WHERE id = ?",
-            (cursor.lastrowid,),
-        ).fetchone()
-        return dict(row)
+        return insert_assignment(db, title, subject, description, due_at)
+
+
+def insert_assignment(db: sqlite3.Connection, title: str, subject: str, description: str, due_at: str | None = None) -> dict:
+    """Insert using the caller's transaction."""
+    cursor = db.execute(
+        "INSERT INTO assignments(title, subject, description, due_at) VALUES (?, ?, ?, ?)",
+        (title, subject, description, due_at),
+    )
+    row = db.execute(
+        "SELECT id, title, subject, description, created_at, archived, due_at FROM assignments WHERE id = ?",
+        (cursor.lastrowid,),
+    ).fetchone()
+    return dict(row)
 
 
 def assignment_exists(database_path: Path, assignment_id: int, include_archived: bool = True) -> bool:
@@ -155,16 +162,21 @@ def set_assignment_archived(database_path: Path, assignment_id: int, archived: b
 def add_submission(database_path: Path, assignment_id: int, student_name: str, answer: str,
                    user_id: int | None = None) -> dict:
     with connection(database_path) as db:
-        cursor = db.execute(
-            "INSERT INTO submissions(assignment_id, student_name, answer, user_id) VALUES (?, ?, ?, ?)",
-            (assignment_id, student_name, answer, user_id),
-        )
-        row = db.execute(
-            "SELECT id, assignment_id, student_name, user_id, answer, submitted_at, review_status, teacher_comment "
-            "FROM submissions WHERE id = ?",
-            (cursor.lastrowid,),
-        ).fetchone()
-        return dict(row)
+        return insert_submission(db, assignment_id, student_name, answer, user_id)
+
+
+def insert_submission(db: sqlite3.Connection, assignment_id: int, student_name: str, answer: str, user_id: int | None = None) -> dict:
+    """Insert using the caller's transaction."""
+    cursor = db.execute(
+        "INSERT INTO submissions(assignment_id, student_name, answer, user_id) VALUES (?, ?, ?, ?)",
+        (assignment_id, student_name, answer, user_id),
+    )
+    row = db.execute(
+        "SELECT id, assignment_id, student_name, user_id, answer, submitted_at, review_status, teacher_comment "
+        "FROM submissions WHERE id = ?",
+        (cursor.lastrowid,),
+    ).fetchone()
+    return dict(row)
 
 
 def list_submissions(database_path: Path, assignment_id: int) -> list[dict]:
