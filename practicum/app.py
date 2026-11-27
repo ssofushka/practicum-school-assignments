@@ -368,11 +368,13 @@ def create_app(
 
     @application.get("/api/assignments/{assignment_id}/submissions")
     def submissions(
+        response: Response,
         assignment_id: int,
         x_teacher_key: str | None = Header(default=None),
         session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     ):
         require_assignment_management(assignment_id, x_teacher_key, session_token)
+        response.headers["Cache-Control"] = "no-store"
         return db.list_submissions(storage, assignment_id)
 
     @application.patch("/api/assignments/{assignment_id}/submissions/{submission_id}/review")
@@ -407,6 +409,7 @@ def create_app(
             headers={
                 "Content-Disposition": f'attachment; filename="submissions-{assignment_id}.csv"',
                 "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
             },
         )
 
