@@ -101,7 +101,7 @@ function createGroupController(request, render) {
   };
 }
 
-function mountGroupPanel(find, element, request) {
+function mountGroupPanel(find, element, request, onView = () => {}) {
   const panel = find("groups-panel");
   const teacher = find("groups-teacher");
   const select = find("group-select");
@@ -113,6 +113,7 @@ function mountGroupPanel(find, element, request) {
   let accountKey = null;
   let accountVersion = 0;
   const controller = createGroupController(request, (view) => {
+    onView(view);
     panel.classList.toggle("hidden", !view.role);
     teacher.classList.toggle("hidden", view.role !== "teacher");
     find("groups-student").classList.toggle("hidden", view.role !== "student");
