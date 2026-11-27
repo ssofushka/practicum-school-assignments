@@ -322,7 +322,8 @@ function updateInvitationUI() {
   if (!required) invitationInput.value = "";
 }
 
-const groupPanel = mountGroupPanel(find, element, request);
+const progressPanel = mountProgressPanel(find, element, request);
+const groupPanel = mountGroupPanel(find, element, request, (view) => progressPanel.setContext(view));
 const audienceForm = mountAudienceForm(find, element, request);
 
 function updateAccountUI() {
