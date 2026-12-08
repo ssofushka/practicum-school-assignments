@@ -54,3 +54,17 @@
 .progress-table td{text-align:right;font-variant-numeric:tabular-nums}
 .progress-table th[scope=row]{min-width:120px;overflow-wrap:anywhere;max-width:260px}
 #group-progress-export{align-self:flex-start;text-decoration:underline}
+
+/* Dedicated workspaces and compact account settings. */
+.workspace-nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px;padding:10px;background:#fff;border:1px solid #ecedf3;border-radius:16px}
+.workspace-nav a,.workspace-nav button{border:0;border-radius:9px;background:#f2f0fc;color:#5147b9;font-size:13px;font-weight:700;padding:10px 14px;line-height:1.5;text-align:center}
+.workspace-nav a:hover,.workspace-nav button:hover{background:#e5e0fc}
+.workspace-nav a:focus-visible,.workspace-nav button:focus-visible{outline:2px solid #6256e8;outline-offset:2px}
+.workspace-section{margin-top:32px;scroll-margin-top:20px;min-width:0}
+.workspace-section h2{margin:0;font-size:24px;letter-spacing:-.6px}
+.profile-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.profile-layout h3,.profile-layout p{margin:0;overflow-wrap:anywhere}
+#review-assignment{display:block;width:100%;margin:12px 0 20px}
+#report-group-select{max-width:420px}
+#my-results-panel .submission-item{overflow-wrap:anywhere}
+@media(max-width:700px){.profile-layout{grid-template-columns:1fr}.workspace-nav a,.workspace-nav button{flex:1 1 130px}.workspace-section{padding:18px}}
