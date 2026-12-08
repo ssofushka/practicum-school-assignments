@@ -245,7 +245,9 @@ def create_app(
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверное имя пользователя или пароль")
 
         login_limits.clear_failures(storage, payload.username)
-        token = sessions.issue_session(storage, credentials["id"])
+        token = sessions.issue_authenticated_session(storage, credentials["id"], encoded_hash)
+        if token is None:
+            raise HTTPException(401, "Учётные данные изменились. Войдите снова")
         response.set_cookie(
             key=SESSION_COOKIE_NAME,
             value=token,
