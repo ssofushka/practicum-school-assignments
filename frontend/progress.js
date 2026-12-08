@@ -83,6 +83,9 @@ function progressTable(element, heading, label, rows, nameFor) {
 function mountProgressPanel(find, element, request) {
   const panel = find("group-progress-panel");
   const load = find("group-progress-load");
+  const select = find("report-group-select");
+  let groupsView = { role: null, groups: [], busy: false, error: "" };
+  let selected = null;
   const status = find("group-progress-status");
   const content = find("group-progress-content");
   const download = find("group-progress-export");
@@ -115,7 +118,26 @@ function mountProgressPanel(find, element, request) {
     download.classList.remove("hidden");
   });
   load.addEventListener("click", () => controller.load());
-  return controller;
+  function updateSelection(view) {
+    groupsView = view;
+    const groups = view.role === "teacher" ? view.groups : [];
+    if (!groups.some((group) => group.id === selected)) selected = groups[0]?.id ?? null;
+    select.replaceChildren();
+    if (!groups.length) select.append(element("option", "", "Нет групп"));
+    for (const group of groups) {
+      const option = element("option", "", group.name);
+      option.value = String(group.id);
+      select.append(option);
+    }
+    if (selected !== null) select.value = String(selected);
+    select.disabled = view.busy || !groups.length;
+    controller.setContext({ ...view, selected });
+  }
+  select.addEventListener("change", () => {
+    selected = Number(select.value);
+    updateSelection(groupsView);
+  });
+  return { setGroups: updateSelection };
 }
 
 if (typeof module !== "undefined" && module.exports) module.exports = { createProgressController };
