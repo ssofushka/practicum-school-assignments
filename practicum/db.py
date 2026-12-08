@@ -253,6 +253,17 @@ def store_session(database_path: Path, token_hash: str, user_id: int, expires_at
         )
 
 
+def store_authenticated_session(database_path: Path, token_hash: str, user_id: int,
+                                expires_at: int, expected_password_hash: str) -> bool:
+    """Do not issue a session if the verified password was concurrently replaced."""
+    with connection(database_path) as db:
+        return db.execute(
+            "INSERT INTO sessions(token_hash, user_id, expires_at) "
+            "SELECT ?, id, ? FROM users WHERE id = ? AND password_hash = ?",
+            (token_hash, expires_at, user_id, expected_password_hash),
+        ).rowcount == 1
+
+
 def get_session_user(database_path: Path, token_hash: str, now: int) -> dict | None:
     """Return the active session owner without exposing password hashes."""
     with connection(database_path) as db:
