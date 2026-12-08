@@ -22,6 +22,14 @@
   </header>
 
   <main class="container">
+    <nav id="workspace-nav" class="workspace-nav hidden" aria-label="Рабочие разделы">
+      <a href="#tasks">Задания</a>
+      <button id="nav-create" type="button" class="hidden">Создать задание</button>
+      <a id="nav-groups" href="#groups-panel">Учебные группы</a>
+      <button id="nav-review" type="button" class="hidden">Проверка решений</button>
+      <a id="nav-reports" href="#group-progress-panel" class="hidden">Статистика и отчёты</a>
+      <a id="nav-my-results" href="#my-results-panel" class="hidden">Мои решения и прогресс</a>
+    </nav>
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-content">
         <span class="eyebrow"><span class="sparkle" aria-hidden="true">✦</span> Пространство для знаний</span>
@@ -64,9 +72,29 @@
         </form>
       </div>
       <div id="account-signed-in" class="surface-card stack hidden">
-        <p id="account-identity"></p>
+        <div class="profile-layout">
+          <div class="stack">
+            <h3>Данные аккаунта</h3>
+            <p id="account-identity"></p>
+            <p id="account-created" class="muted"></p>
+          </div>
+          <form id="password-form" class="stack group-box">
+            <h3>Смена пароля</h3>
+            <label for="current-password">Текущий пароль</label>
+            <input id="current-password" type="password" autocomplete="current-password" required maxlength="1024">
+            <label for="new-password">Новый пароль</label>
+            <input id="new-password" type="password" autocomplete="new-password" required minlength="8" maxlength="1024">
+            <label for="confirm-password">Повторите новый пароль</label>
+            <input id="confirm-password" type="password" autocomplete="new-password" required minlength="8" maxlength="1024">
+            <small class="muted">После смены пароля потребуется войти заново на всех устройствах.</small>
+            <button type="submit" class="primary-button">Изменить пароль</button>
+          </form>
+        </div>
         <button id="logout-button" class="text-button" type="button">Выйти из учётной записи</button>
-        <section id="groups-panel" class="stack hidden" aria-labelledby="groups-heading">
+      </div>
+    </section>
+
+        <section id="groups-panel" class="workspace-section surface-card stack hidden" aria-labelledby="groups-heading">
           <div class="group-heading">
             <h3 id="groups-heading">Мои учебные группы</h3>
             <button id="groups-refresh" type="button" class="text-button">Обновить</button>
@@ -96,20 +124,25 @@
               <div id="group-roster" class="stack" aria-live="polite"></div>
             </div>
           </div>
-          <section id="group-progress-panel" class="group-box stack hidden" aria-labelledby="group-progress-heading">
+          <small class="muted">Используйте только демонстрационные аккаунты. Преподаватель может назначать новые задания выбранным группам.</small>
+        </section>
+
+          <section id="group-progress-panel" class="workspace-section surface-card stack hidden" aria-labelledby="group-progress-heading">
             <div class="group-heading">
-              <h4 id="group-progress-heading">Выполнение заданий выбранной группы</h4>
+              <h2 id="group-progress-heading">Статистика и отчёты</h2>
               <button id="group-progress-load" type="button" class="text-button" disabled>Сформировать отчёт</button>
             </div>
+            <label for="report-group-select">Учебная группа</label>
+            <select id="report-group-select" disabled><option>Нет групп</option></select>
             <p class="muted">Только активные задания группы и текущие ученики. Учитывается последняя отправка.</p>
             <p id="group-progress-status" class="muted" role="status"></p>
             <div id="group-progress-content" class="stack"></div>
             <a id="group-progress-export" class="text-button hidden" download>Скачать CSV по ученикам</a>
           </section>
-          <small class="muted">Используйте только демонстрационные аккаунты. Преподаватель может назначать новые задания выбранным группам.</small>
-        </section>
-        <div id="my-submissions" class="stack" aria-live="polite"></div>
-      </div>
+
+    <section id="my-results-panel" class="workspace-section surface-card stack hidden" aria-labelledby="my-results-heading">
+      <div class="group-heading"><h2 id="my-results-heading">Мои решения и прогресс</h2><button id="my-results-refresh" type="button" class="text-button">Обновить</button></div>
+      <div id="my-submissions" class="stack" aria-live="polite"></div>
     </section>
 
     <section id="teacher-panel" class="teacher-panel hidden" aria-labelledby="teacher-heading">
@@ -140,7 +173,7 @@
           </fieldset>
           <button class="primary-button" type="submit">Опубликовать задание <span aria-hidden="true">→</span></button>
         </form>
-        <aside id="teacher-results" class="surface-card results-card" aria-live="polite"><h3>Ответы учеников</h3><p class="muted">После публикации задания нажми «Ответы» в его карточке, чтобы посмотреть отправленные решения.</p></aside>
+        <aside class="surface-card"><h3>Проверка решений</h3><p class="muted">Выберите «Ответы учеников» в карточке задания ниже.</p><a class="text-button" href="#tasks">Перейти к заданиям</a></aside>
       </div>
     </section>
 
@@ -152,6 +185,13 @@
         <label class="subject-filter" for="subject-filter"><span>Предмет</span><select id="subject-filter"><option value="">Все предметы</option></select></label>
       </div>
       <div id="assignment-list" class="assignment-grid" aria-live="polite"><div class="empty-card">Загружаем задания…</div></div>
+    </section>
+
+    <section id="review-panel" class="workspace-section surface-card hidden" aria-labelledby="review-heading">
+      <h2 id="review-heading">Проверка решений</h2>
+      <label for="review-assignment">Выберите задание</label>
+      <select id="review-assignment"><option value="">Выберите задание</option></select>
+      <div id="teacher-results" class="results-card" aria-live="polite"><h3>Ответы учеников</h3><p class="muted">Выберите задание для проверки.</p></div>
     </section>
 
     <section id="answer-panel" class="answer-panel hidden" aria-labelledby="answer-heading">

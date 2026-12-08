@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { createProgressController } = require("../frontend/progress.js");
+const { createProgressController, mountProgressPanel } = require("../frontend/progress.js");
 
 const teacher = (selected, busy = false) => ({ role: "teacher", selected, busy, error: "" });
 function fixture(request) {
@@ -74,4 +74,43 @@ test("network errors and wrong group responses clear data and allow retry", asyn
   mode = 2;
   assert.equal(await controller.load(), true);
   assert.equal(view().error, "");
+});
+
+
+test("report selection is independent of the roster and clears on logout", async () => {
+  const nodes = new Map();
+  function node() {
+    return {
+      value: "", children: [], events: {},
+      classList: { toggle() {}, add() {}, remove() {} },
+      append(...children) { this.children.push(...children); },
+      replaceChildren() { this.children = []; this.value = ""; },
+      removeAttribute() {},
+      addEventListener(name, callback) { this.events[name] = callback; },
+    };
+  }
+  const find = (id) => {
+    if (!nodes.has(id)) nodes.set(id, node());
+    return nodes.get(id);
+  };
+  const calls = [];
+  const panel = mountProgressPanel(find, node, async (url) => {
+    calls.push(url);
+    throw new Error("synthetic failure");
+  });
+  const groups = [{ id: 3, name: "Demo A" }, { id: 4, name: "Demo B" }];
+  panel.setGroups({ ...teacher(3), groups });
+  const select = find("report-group-select");
+  assert.equal(select.value, "3");
+  select.value = "4";
+  select.events.change();
+  await find("group-progress-load").events.click();
+  assert.deepEqual(calls, ["/api/groups/4/progress"]);
+  panel.setGroups({ ...teacher(3, true), groups });
+  assert.equal(find("group-progress-load").disabled, true);
+  panel.setGroups({ ...teacher(3), groups });
+  assert.equal(select.value, "4");
+  panel.setGroups({ role: null, groups: [], busy: false, error: "" });
+  assert.equal(select.disabled, true);
+  assert.equal(find("group-progress-load").disabled, true);
 });
