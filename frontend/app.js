@@ -47,6 +47,16 @@ function deadlineLabel(dueAt) {
 }
 
 function renderAssignments() {
+  const reviewSelect = find("review-assignment");
+  const selectedReview = reviewSelect.value;
+  reviewSelect.replaceChildren(element("option", "", "Выберите задание"));
+  reviewSelect.firstChild.value = "";
+  for (const assignment of state.assignments) {
+    const option = element("option", "", assignment.title + " · " + assignment.subject);
+    option.value = String(assignment.id);
+    reviewSelect.append(option);
+  }
+  if (state.assignments.some((assignment) => String(assignment.id) === selectedReview)) reviewSelect.value = selectedReview;
   const container = find("assignment-list");
   container.replaceChildren();
   const query = state.search.trim().toLocaleLowerCase("ru");
@@ -161,6 +171,9 @@ function showAnswer(assignment) {
 }
 
 async function showSubmissions(assignment) {
+  find("review-panel").classList.remove("hidden");
+  find("review-assignment").value = String(assignment.id);
+  find("review-panel").scrollIntoView({ behavior: "smooth" });
   const area = find("teacher-results");
   const version = ++state.teacherResultsVersion;
   area.replaceChildren(element("h3", "", `Ответы: ${assignment.title}`), element("p", "muted", "Загружаем..."));
@@ -221,21 +234,38 @@ async function showSubmissions(assignment) {
   }
 }
 
-find("teacher-toggle").addEventListener("click", () => {
+function setTeacherOpen(open, target = "teacher-panel") {
   if (state.account?.role === "student") return;
   if (!state.account && !state.legacyTeacherKeyEnabled) {
     openAccountPanelForLogin();
     return;
   }
-  state.teacherOpen = !state.teacherOpen;
-  find("teacher-toggle").setAttribute("aria-expanded", String(state.teacherOpen));
-  find("teacher-panel").classList.toggle("hidden", !state.teacherOpen);
-  find("archive-filter-label").classList.toggle("hidden", !state.teacherOpen);
-  if (!state.teacherOpen) {
+  state.teacherOpen = open;
+  find("teacher-toggle").setAttribute("aria-expanded", String(open));
+  find("teacher-panel").classList.toggle("hidden", !open);
+  find("review-panel").classList.toggle("hidden", !open);
+  find("archive-filter-label").classList.toggle("hidden", !open);
+  if (!open) {
+    state.teacherResultsVersion++;
+    find("teacher-results").replaceChildren(element("p", "muted", "Выберите задание для проверки."));
+    find("review-assignment").value = "";
     find("archive-filter").checked = false;
     reloadAssignments().catch((error) => notify(error.message, true));
-  } else renderAssignments();
-  if (state.teacherOpen) find("teacher-panel").scrollIntoView({ behavior: "smooth" });
+  } else {
+    renderAssignments();
+    find(target).scrollIntoView({ behavior: "smooth" });
+  }
+}
+find("teacher-toggle").addEventListener("click", () => setTeacherOpen(!state.teacherOpen));
+find("nav-create").addEventListener("click", () => setTeacherOpen(true));
+find("nav-review").addEventListener("click", () => setTeacherOpen(true, "review-panel"));
+find("review-assignment").addEventListener("change", () => {
+  const assignment = state.assignments.find((item) => String(item.id) === find("review-assignment").value);
+  if (assignment) showSubmissions(assignment);
+  else {
+    state.teacherResultsVersion++;
+    find("teacher-results").replaceChildren(element("p", "muted", "Выберите задание для проверки."));
+  }
 });
 
 find("close-answer").addEventListener("click", () => {
@@ -323,7 +353,7 @@ function updateInvitationUI() {
 }
 
 const progressPanel = mountProgressPanel(find, element, request);
-const groupPanel = mountGroupPanel(find, element, request, (view) => progressPanel.setContext(view));
+const groupPanel = mountGroupPanel(find, element, request, (view) => progressPanel.setGroups(view));
 const audienceForm = mountAudienceForm(find, element, request);
 
 function updateAccountUI() {
@@ -336,6 +366,10 @@ function updateAccountUI() {
     state.assignments = [];
     state.selectedAssignment = null;
     state.teacherOpen = false;
+    find("review-panel").classList.add("hidden");
+    find("review-assignment").value = "";
+    find("password-form").reset();
+    find("account-created").textContent = "";
     find("teacher-panel").classList.add("hidden");
     find("teacher-toggle").setAttribute("aria-expanded", "false");
     find("archive-filter-label").classList.add("hidden");
@@ -356,9 +390,16 @@ function updateAccountUI() {
   const signedIn = Boolean(state.account);
   const teacher = state.account?.role === "teacher";
   const legacyGuest = !signedIn && state.legacyTeacherKeyEnabled;
+  find("workspace-nav").classList.toggle("hidden", !signedIn);
+  for (const id of ["nav-create", "nav-review", "nav-reports"]) find(id).classList.toggle("hidden", !teacher);
+  find("nav-groups").textContent = teacher ? "Учебные группы" : "Мои группы";
+  find("nav-my-results").classList.toggle("hidden", state.account?.role !== "student");
+  find("my-results-panel").classList.toggle("hidden", state.account?.role !== "student");
+  if (changed && signedIn) loadProfile().catch((error) => notify(error.message, true));
   find("teacher-toggle").classList.toggle("hidden", state.account?.role === "student");
   if (!teacher && !legacyGuest && state.teacherOpen) {
     state.teacherOpen = false;
+    find("review-panel").classList.add("hidden");
     find("teacher-panel").classList.add("hidden");
     find("archive-filter-label").classList.add("hidden");
     find("archive-filter").checked = false;
@@ -377,7 +418,7 @@ function updateAccountUI() {
   find("register-form").classList.toggle("hidden", !state.registrationEnabled);
   updateInvitationUI();
   find("account-signed-in").classList.toggle("hidden", !signedIn);
-  find("account-toggle").textContent = signedIn ? `Аккаунт: ${state.account.username}`
+  find("account-toggle").textContent = signedIn ? "Личный кабинет"
     : (state.registrationEnabled ? "Войти или зарегистрироваться" : "Войти");
   find("account-identity").textContent = signedIn
     ? `Вы вошли как ${state.account.username} (${state.account.role === "teacher" ? "преподаватель" : "ученик"})`
@@ -399,18 +440,70 @@ function updateAccountUI() {
   if (changed) reloadAssignments().catch((error) => notify(error.message, true));
 }
 
+async function loadProfile() {
+  const version = state.accountVersion;
+  const profile = await request("/api/auth/profile");
+  if (version !== state.accountVersion || profile.id !== state.account?.id) return;
+  const created = new Date(profile.created_at.replace(" ", "T") + "Z");
+  find("account-created").textContent = Number.isNaN(created.getTime()) ? "" :
+    "Дата регистрации: " + new Intl.DateTimeFormat("ru-RU", { dateStyle: "long" }).format(created);
+}
+
+find("password-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!state.account) return;
+  const form = event.currentTarget;
+  const version = state.accountVersion;
+  const button = form.querySelector("button[type='submit']");
+  if (find("new-password").value !== find("confirm-password").value) {
+    notify("Новые пароли не совпадают", true);
+    return;
+  }
+  button.disabled = true;
+  try {
+    await request("/api/auth/password", { method: "POST", body: JSON.stringify({
+      current_password: find("current-password").value, new_password: find("new-password").value,
+    }) });
+    if (version !== state.accountVersion) return;
+    form.reset();
+    state.account = null;
+    updateAccountUI();
+    openAccountPanelForLogin();
+    notify("Пароль изменён. Войдите с новым паролем.");
+  } catch (error) {
+    if (version === state.accountVersion) notify(error.message, true);
+  } finally { button.disabled = false; }
+});
+find("my-results-refresh").addEventListener("click", () => loadMySubmissions().catch((error) => notify(error.message, true)));
+
+let submissionsVersion = 0;
 async function loadMySubmissions() {
   const area = find("my-submissions");
   area.replaceChildren();
   if (!state.account || state.account.role !== "student") return;
-  area.append(element("h3", "", "Мои решения и результаты"));
+  area.append(element("p", "muted", "Загружаем решения…"));
   const version = state.accountVersion;
+  const requestVersion = ++submissionsVersion;
   const items = await request("/api/me/submissions");
-  if (version !== state.accountVersion) return;
+  if (version !== state.accountVersion || requestVersion !== submissionsVersion) return;
+  area.replaceChildren();
   if (!items.length) {
     area.append(element("p", "muted", "Вы ещё не отправляли решения из этой учётной записи."));
     return;
   }
+  const latest = new Map();
+  for (const item of items) {
+    if (!latest.has(item.assignment_id) || latest.get(item.assignment_id).id < item.id) latest.set(item.assignment_id, item);
+  }
+  const counts = { accepted: 0, pending: 0, revision: 0 };
+  for (const item of latest.values()) counts[item.review_status in counts ? item.review_status : "pending"]++;
+  const summary = element("div", "progress-summary");
+  for (const [label, value] of [["Заданий с ответом", latest.size], ["Принято", counts.accepted], ["На проверке", counts.pending], ["На доработку", counts.revision]]) {
+    const metric = element("div", "progress-metric");
+    metric.append(element("strong", "", String(value)), element("small", "", label));
+    summary.append(metric);
+  }
+  area.append(summary, element("p", "muted", "Сводка по последней отправке каждого задания, включая архив. Несданные задания здесь не учитываются."), element("h3", "", "История отправок"));
   for (const item of items) {
     const card = element("div", "submission-item");
     card.append(element("strong", "", item.assignment_title || `Задание №${item.assignment_id}`));
