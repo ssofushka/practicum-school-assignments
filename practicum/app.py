@@ -11,9 +11,9 @@ from typing import Annotated, Literal
 from fastapi import Cookie, FastAPI, Header, HTTPException, Query, status
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator
 
-from practicum import assignment_audiences, db, groups, invitations, login_limits, sessions
+from practicum import account_settings, assignment_audiences, db, groups, invitations, login_limits, sessions
 from practicum.group_api import router_for
 from practicum.export import submissions_csv
 from practicum.passwords import hash_password, verify_login_password
@@ -100,6 +100,11 @@ class AccountLogin(BaseModel):
     @classmethod
     def normalize_username(cls, value: str) -> str:
         return value.strip().casefold()
+
+
+class PasswordChange(BaseModel):
+    current_password: SecretStr
+    new_password: SecretStr
 
 
 def _secure_cookie_from_environment() -> bool:
@@ -267,6 +272,50 @@ def create_app(
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Требуется вход")
         response.headers["Cache-Control"] = "no-store"
         return account
+
+    @application.get("/api/auth/profile")
+    def auth_profile(
+        response: Response,
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    ):
+        account = current_user(session_token)
+        if account is None:
+            raise HTTPException(401, "Требуется вход")
+        response.headers["Cache-Control"] = "no-store"
+        return account_settings.profile(storage, account["id"])
+
+    @application.post("/api/auth/password", status_code=204)
+    def change_password(
+        payload: PasswordChange,
+        response: Response,
+        session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    ):
+        account = current_user(session_token)
+        if account is None:
+            raise HTTPException(401, "Требуется вход")
+        current = payload.current_password.get_secret_value()
+        replacement = payload.new_password.get_secret_value()
+        if not 1 <= len(current) <= 1024 or not 8 <= len(replacement) <= 1024:
+            raise HTTPException(400, "Новый пароль должен содержать от 8 до 1024 символов")
+        if current == replacement:
+            raise HTTPException(400, "Новый пароль должен отличаться от текущего")
+        wait = login_limits.retry_after(storage, account["username"])
+        if wait:
+            raise HTTPException(429, "Слишком много попыток. Повторите позже",
+                                headers={"Retry-After": str(wait)})
+        result = account_settings.change_password(storage, account["id"], session_token,
+                                                  current, replacement)
+        if result == "incorrect":
+            login_limits.record_failure(storage, account["username"])
+            raise HTTPException(403, "Текущий пароль неверен")
+        if result != "changed":
+            raise HTTPException(401, "Сессия истекла. Войдите снова")
+        login_limits.clear_failures(storage, account["username"])
+        response.delete_cookie(key=SESSION_COOKIE_NAME, path="/", secure=secure_cookie,
+                               httponly=True, samesite="strict")
+        response.headers["Cache-Control"] = "no-store"
+        response.status_code = 204
+        return response
 
     @application.post("/api/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
     def logout(
