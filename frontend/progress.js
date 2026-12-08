@@ -140,4 +140,4 @@ function mountProgressPanel(find, element, request) {
   return { setGroups: updateSelection };
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { createProgressController };
+if (typeof module !== "undefined" && module.exports) module.exports = { createProgressController, mountProgressPanel };
