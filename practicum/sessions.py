@@ -28,6 +28,15 @@ def issue_session(database_path: Path, user_id: int, *, now: int | None = None) 
     return token
 
 
+def issue_authenticated_session(database_path: Path, user_id: int,
+                                expected_password_hash: str) -> str | None:
+    token = secrets.token_urlsafe(TOKEN_BYTES)
+    if db.store_authenticated_session(database_path, token_digest(token), user_id,
+                                      int(time.time()) + SESSION_SECONDS, expected_password_hash):
+        return token
+    return None
+
+
 def resolve_session(database_path: Path, token: str, *, now: int | None = None) -> dict | None:
     """Return the account for a valid, unexpired token or None."""
     if not isinstance(token, str) or len(token) != 43:
