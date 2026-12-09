@@ -454,6 +454,5 @@ feat(assignments): add assignment creation API
 AI-assisted-by: OpenAI GPT-6
 ```
 
-Модель и вклад проверяются для каждого конкретного изменения. Число коммитов, веток и PR отслеживаем по истории GitHub, а не по плану.
 
 См. [ROADMAP.md](ROADMAP.md) и [CONTRIBUTING.md](CONTRIBUTING.md).
